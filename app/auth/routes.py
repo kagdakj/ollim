@@ -96,3 +96,40 @@ def logout():
     logout_user()
     flash("로그아웃되었습니다.", "info")
     return redirect(url_for("auth.login"))
+
+
+@auth_bp.route("/settings", methods=["GET", "POST"])
+@login_required
+def settings():
+    """Account-level settings kept separate from public profile customization."""
+    if request.method == "POST":
+        action = request.form.get("action")
+
+        if action == "email":
+            email = request.form.get("email", "").strip().lower()
+            existing = User.query.filter(User.email == email, User.id != current_user.id).first()
+            if not email or "@" not in email or email.startswith("@") or existing:
+                flash("사용 가능한 이메일 주소를 입력해주세요.", "error")
+            else:
+                current_user.email = email
+                db.session.commit()
+                flash("이메일 주소를 변경했어요.", "success")
+
+        elif action == "password":
+            current_password = request.form.get("current_password", "")
+            new_password = request.form.get("new_password", "")
+            confirm_password = request.form.get("confirm_password", "")
+            if not current_user.check_password(current_password):
+                flash("현재 비밀번호가 올바르지 않습니다.", "error")
+            elif len(new_password) < 6:
+                flash("새 비밀번호는 6자 이상이어야 합니다.", "error")
+            elif new_password != confirm_password:
+                flash("새 비밀번호 확인이 일치하지 않습니다.", "error")
+            else:
+                current_user.set_password(new_password)
+                db.session.commit()
+                flash("비밀번호를 변경했어요.", "success")
+
+        return redirect(url_for("auth.settings"))
+
+    return render_template("auth/settings.html")

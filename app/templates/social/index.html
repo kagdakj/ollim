@@ -12,12 +12,14 @@
     </a>
     {% if u.id != current_user.id %}
       {% if u.id in following_ids %}
-        <form method="post" action="{{ url_for('social.unfollow', username=u.username) }}">
-          <button type="submit" class="btn-secondary px-3.5 py-1.5 text-xs">팔로잉</button>
+        <form method="post" action="{{ url_for('social.unfollow', username=u.username) }}" data-follow-form
+              data-follow-url="{{ url_for('social.follow', username=u.username) }}" data-unfollow-url="{{ url_for('social.unfollow', username=u.username) }}">
+          <button type="submit" data-follow-button class="btn-secondary px-3.5 py-1.5 text-xs">팔로잉</button>
         </form>
       {% else %}
-        <form method="post" action="{{ url_for('social.follow', username=u.username) }}">
-          <button type="submit" class="btn-primary px-3.5 py-1.5 text-xs">팔로우</button>
+        <form method="post" action="{{ url_for('social.follow', username=u.username) }}" data-follow-form
+              data-follow-url="{{ url_for('social.follow', username=u.username) }}" data-unfollow-url="{{ url_for('social.unfollow', username=u.username) }}">
+          <button type="submit" data-follow-button class="btn-primary px-3.5 py-1.5 text-xs">팔로우</button>
         </form>
       {% endif %}
     {% endif %}

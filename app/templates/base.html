@@ -74,14 +74,20 @@
             <span class="text-xs text-neutral-500">Lv.{{ current_user.level }} · {{ current_user.points }}p</span>
           </span>
         </a>
+        <a href="{{ url_for('auth.settings') }}" class="nav-item text-sm">
+          {{ icons.icon('settings', size=20) }}<span>계정 설정</span>
+        </a>
         <a href="{{ url_for('auth.logout') }}" class="px-3 py-2 text-sm text-neutral-500 transition hover:text-neutral-800">로그아웃</a>
       </div>
     </aside>
 
-    <div class="flex-1 min-w-0 pb-20 md:pb-0">
+    <div class="flex-1 min-w-0 pb-20 md:pb-0" x-data="{ mobileMenu: false }">
       <header class="md:hidden sticky top-0 z-20 flex items-center justify-between border-b border-neutral-200 bg-white/95 px-4 py-3 backdrop-blur">
         <a href="{{ url_for('main.home') }}" class="text-lg font-semibold tracking-tight text-neutral-900">Ollim</a>
         <div class="flex items-center gap-3">
+          <button type="button" @click="mobileMenu = true" class="-m-2 rounded-lg p-2 text-neutral-600" aria-label="메뉴 열기">
+            {{ icons.icon('menu', size=23) }}
+          </button>
           <a href="{{ url_for('social.notifications') }}" class="relative text-neutral-500">
             {{ icons.icon('notifications', size=22) }}
             {% set unread = unread_notification_count() %}
@@ -92,6 +98,35 @@
           </a>
         </div>
       </header>
+
+      <div x-cloak x-show="mobileMenu" x-transition.opacity class="fixed inset-0 z-50 md:hidden" @keydown.escape.window="mobileMenu = false">
+        <div class="absolute inset-0 bg-black/35" @click="mobileMenu = false"></div>
+        <aside x-transition:enter="transition ease-out duration-200" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0"
+               x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="-translate-x-full"
+               class="relative flex h-full w-[min(20rem,86vw)] flex-col bg-white p-5 shadow-xl">
+          <div class="mb-6 flex items-center justify-between">
+            <span class="text-lg font-semibold">메뉴</span>
+            <button type="button" @click="mobileMenu = false" class="rounded-lg p-2 text-neutral-500" aria-label="메뉴 닫기">{{ icons.icon('close', size=22) }}</button>
+          </div>
+          <a href="{{ url_for('users.profile', username=current_user.username) }}" class="mb-4 flex items-center gap-3 rounded-2xl bg-neutral-50 p-3" @click="mobileMenu = false">
+            {{ avatar_macro.render(current_user, 'avatar h-10 w-10 text-sm') }}
+            <span class="min-w-0"><span class="block truncate font-semibold">{{ current_user.display }}</span><span class="text-xs text-neutral-500">Lv.{{ current_user.level }} · {{ current_user.points }} XP</span></span>
+          </a>
+          <nav class="space-y-1">
+            {% for endpoint, icon_name, label in [
+              ('drive.index', 'cloud', '내 드라이브'),
+              ('communities.index', 'public', '커뮤니티'),
+              ('social.index', 'group', '친구'),
+              ('achievements.index', 'trophy', '업적'),
+              ('social.notifications', 'notifications', '알림'),
+              ('auth.settings', 'settings', '계정 설정')
+            ] %}
+              <a href="{{ url_for(endpoint) }}" class="nav-item" @click="mobileMenu = false">{{ icons.icon(icon_name, size=20) }}<span>{{ label }}</span></a>
+            {% endfor %}
+          </nav>
+          <a href="{{ url_for('auth.logout') }}" class="mt-auto nav-item text-red-600" @click="mobileMenu = false">{{ icons.icon('logout', size=20) }}<span>로그아웃</span></a>
+        </aside>
+      </div>
 
       {% include "_flash.html" %}
 
@@ -194,23 +229,20 @@
     </template>
   </div>
 
-  <nav class="md:hidden fixed inset-x-0 bottom-0 z-30 flex items-center justify-between border-t border-neutral-200 bg-white/95 px-2 py-2 backdrop-blur"
+  <nav class="md:hidden fixed inset-x-0 bottom-0 z-30 flex items-center justify-between border-t border-neutral-200 bg-white/95 px-1 py-1.5 backdrop-blur"
        style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom));">
     {% set mobile_items = [
       ('main.home', 'home'),
-      ('drive.index', 'cloud'),
-      ('communities.index', 'public'),
+      ('main.explore', 'search'),
     ] %}
     {% for endpoint, icon_name in mobile_items %}
-      <a href="{{ url_for(endpoint) }}" class="flex-1 flex justify-center py-1.5 {{ 'text-neutral-900' if request.endpoint == endpoint else 'text-neutral-400' }}">{{ icons.icon(icon_name, size=24) }}</a>
+      <a href="{{ url_for(endpoint) }}" class="mobile-tab {{ 'active' if request.endpoint == endpoint else '' }}">{{ icons.icon(icon_name, size=22) }}<span>{{ '홈' if endpoint == 'main.home' else '탐색' }}</span></a>
     {% endfor %}
-    <a href="{{ url_for('posts.new') }}" class="flex-1 flex justify-center">
-      <span class="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900 text-white">
-        {{ icons.icon('add', size=20) }}
-      </span>
+    <a href="{{ url_for('posts.new') }}" class="mobile-tab mobile-create">
+      <span class="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900 text-white">{{ icons.icon('add', size=20) }}</span><span>작성</span>
     </a>
-    <a href="{{ url_for('chat.index') }}" class="flex-1 flex justify-center py-1.5 {{ 'text-neutral-900' if request.endpoint == 'chat.index' else 'text-neutral-400' }}">{{ icons.icon('chat_bubble', size=24) }}</a>
-    <a href="{{ url_for('users.profile', username=current_user.username) }}" class="flex-1 flex justify-center py-1.5 {{ 'text-neutral-900' if request.endpoint == 'users.profile' else 'text-neutral-400' }}">{{ icons.icon('person', size=24) }}</a>
+    <a href="{{ url_for('chat.index') }}" class="mobile-tab {{ 'active' if request.endpoint and request.endpoint.startswith('chat.') else '' }}">{{ icons.icon('chat_bubble', size=22) }}<span>메시지</span></a>
+    <a href="{{ url_for('users.profile', username=current_user.username) }}" class="mobile-tab {{ 'active' if request.endpoint == 'users.profile' else '' }}">{{ icons.icon('person', size=22) }}<span>프로필</span></a>
   </nav>
   <script>
     // ---- 좋아요 / 댓글창을 새로고침 없이 처리하기 위한 공용 헬퍼 ----
@@ -353,6 +385,28 @@
       document.querySelectorAll("[data-doubletap-post]").forEach((el) => {
         Ollim.bindDoubleTap(el, el.getAttribute("data-doubletap-post"));
       });
+    });
+
+    // 팔로우 버튼은 현재 화면을 유지한 채 상태와 버튼 모양만 갱신한다.
+    document.addEventListener("submit", (event) => {
+      const form = event.target.closest("form[data-follow-form]");
+      if (!form) return;
+      event.preventDefault();
+      const button = form.querySelector("[data-follow-button]");
+      if (!button || button.disabled) return;
+      button.disabled = true;
+      fetch(form.action, { method: "POST", headers: csrfHeaders() })
+        .then((response) => response.ok ? response.json() : Promise.reject())
+        .then((data) => {
+          if (!data.ok) return;
+          const following = Boolean(data.following);
+          form.action = following ? form.dataset.unfollowUrl : form.dataset.followUrl;
+          button.textContent = following ? "팔로잉" : "팔로우";
+          button.classList.toggle("btn-primary", !following);
+          button.classList.toggle("btn-secondary", following);
+        })
+        .catch(() => {})
+        .finally(() => { button.disabled = false; });
     });
 
     // ---- 댓글창(하단 시트) Alpine 컴포넌트 ----

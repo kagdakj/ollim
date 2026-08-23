@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}계정 설정 · Ollim{% endblock %}
+
+{% block content %}
+  <div class="mx-auto max-w-xl space-y-4">
+    <div>
+      <h1 class="text-xl font-semibold text-neutral-900">계정 설정</h1>
+      <p class="mt-1 text-sm text-neutral-500">로그인 정보와 보안 설정을 관리하세요.</p>
+    </div>
+
+    <section class="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
+      <div class="mb-4 flex items-center gap-3">
+        <span class="flex h-10 w-10 items-center justify-center rounded-full bg-neutral-100 text-neutral-600">{{ icons.icon('person', size=21) }}</span>
+        <div>
+          <h2 class="font-semibold text-neutral-900">계정 정보</h2>
+          <p class="text-sm text-neutral-500">아이디는 변경할 수 없어요.</p>
+        </div>
+      </div>
+      <dl class="grid gap-3 text-sm sm:grid-cols-2">
+        <div class="rounded-xl bg-neutral-50 px-3 py-2.5"><dt class="text-xs text-neutral-400">아이디</dt><dd class="mt-0.5 font-medium">@{{ current_user.username }}</dd></div>
+        <div class="rounded-xl bg-neutral-50 px-3 py-2.5"><dt class="text-xs text-neutral-400">현재 레벨</dt><dd class="mt-0.5 font-medium">Lv.{{ current_user.level }} · {{ current_user.points }} XP</dd></div>
+      </dl>
+    </section>
+
+    <section class="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
+      <h2 class="font-semibold text-neutral-900">이메일 주소</h2>
+      <p class="mt-1 text-sm text-neutral-500">로그인과 중요한 계정 안내에 사용됩니다.</p>
+      <form method="post" class="mt-4 flex flex-col gap-2 sm:flex-row">
+        <input type="hidden" name="action" value="email">
+        <label class="sr-only" for="email">이메일 주소</label>
+        <input id="email" type="email" name="email" required value="{{ current_user.email }}" autocomplete="email"
+               class="min-w-0 flex-1 rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200">
+        <button class="btn-primary min-h-11 px-4 text-sm" type="submit">이메일 저장</button>
+      </form>
+    </section>
+
+    <section class="rounded-2xl border border-neutral-200 bg-white p-4 sm:p-5">
+      <h2 class="font-semibold text-neutral-900">비밀번호 변경</h2>
+      <p class="mt-1 text-sm text-neutral-500">변경하려면 현재 비밀번호를 입력해야 합니다.</p>
+      <form method="post" class="mt-4 space-y-3">
+        <input type="hidden" name="action" value="password">
+        <input type="password" name="current_password" required autocomplete="current-password" placeholder="현재 비밀번호"
+               class="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <input type="password" name="new_password" required minlength="6" autocomplete="new-password" placeholder="새 비밀번호 (6자 이상)"
+                 class="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200">
+          <input type="password" name="confirm_password" required minlength="6" autocomplete="new-password" placeholder="새 비밀번호 확인"
+                 class="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200">
+        </div>
+        <button class="btn-secondary min-h-11 px-4 text-sm" type="submit">비밀번호 변경</button>
+      </form>
+    </section>
+
+    <a href="{{ url_for('users.edit_profile', username=current_user.username) }}" class="flex min-h-12 items-center justify-between rounded-2xl border border-neutral-200 bg-white px-4 text-sm font-medium text-neutral-800 transition hover:bg-neutral-50">
+      <span>공개 프로필과 사진 꾸미기</span>{{ icons.icon('chevron_right', size=20) }}
+    </a>
+  </div>
+{% endblock %}
