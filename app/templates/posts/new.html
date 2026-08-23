@@ -1,37 +1,37 @@
 {% extends "base.html" %}
+{% import "_icons.html" as icons %}
 {% block title %}새 게시물 · Ollim{% endblock %}
 
 {% block content %}
-  <h1 class="text-lg font-bold mb-1">✨ 새 게시물</h1>
+  <h1 class="text-lg font-semibold text-neutral-900 mb-1">새 게시물</h1>
   <p class="text-sm text-neutral-500 mb-5">
     내 드라이브에 있는 파일을 선택해서 게시물로 공유해요.
-    {% if community %}<span class="font-medium text-indigo-600">{{ community.name }}</span> 커뮤니티에 올립니다.{% else %}커뮤니티를 선택하지 않으면 내 프로필에만 공개됩니다.{% endif %}
+    {% if community %}<span class="font-medium text-neutral-900">{{ community.name }}</span> 커뮤니티에 올립니다.{% else %}커뮤니티를 선택하지 않으면 내 프로필에만 공개됩니다.{% endif %}
   </p>
 
   {% if not community %}
-    <div class="mb-5 text-sm bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-xl px-4 py-3">
+    <div class="mb-5 text-sm bg-neutral-50 text-neutral-700 border border-neutral-200 rounded-xl px-4 py-3">
       특정 커뮤니티에 올리고 싶다면, 해당 커뮤니티 페이지의 "새 게시물" 버튼으로 들어와주세요.
     </div>
   {% endif %}
 
   {% if not my_files %}
     <div class="text-center py-16 text-neutral-400">
-      <div class="text-4xl mb-2">📂</div>
       <p class="mb-2">아직 드라이브에 파일이 없어요.</p>
-      <a href="{{ url_for('drive.index') }}" class="text-indigo-600 font-medium hover:underline">드라이브에서 파일 업로드하기 →</a>
+      <a href="{{ url_for('drive.index') }}" class="text-neutral-900 font-medium hover:underline">드라이브에서 파일 업로드하기</a>
     </div>
   {% else %}
     <form method="post" x-data="{ selected: {{ preselected_ids|list|tojson }} }">
       <input type="hidden" name="community_slug" value="{{ community.slug if community else '' }}">
 
       {% if preselected_ids %}
-        <p class="text-xs text-indigo-600 mb-2">드라이브에서 선택한 {{ preselected_ids|length }}개 파일이 미리 선택되어 있어요.</p>
+        <p class="text-xs text-neutral-500 mb-2">드라이브에서 선택한 {{ preselected_ids|length }}개 파일이 미리 선택되어 있어요.</p>
       {% endif %}
 
       <div class="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-5">
         {% for file in my_files %}
-          <label class="relative aspect-square rounded-xl overflow-hidden bg-neutral-100 cursor-pointer border-2 border-transparent"
-                 :class="selected.includes({{ file.id }}) ? 'border-indigo-500' : ''">
+          <label class="relative aspect-square rounded-lg overflow-hidden bg-neutral-100 cursor-pointer border-2 border-transparent"
+                 :class="selected.includes({{ file.id }}) ? 'border-neutral-900' : ''">
             <input type="checkbox" name="file_ids" value="{{ file.id }}" class="hidden"
                    {{ 'checked' if file.id in preselected_ids else '' }}
                    @change="selected.includes({{ file.id }}) ? selected = selected.filter(i => i !== {{ file.id }}) : selected.push({{ file.id }})">
@@ -40,9 +40,9 @@
             {% elif file.is_video %}
               <video src="{{ url_for('drive.view_file', file_id=file.id) }}" class="w-full h-full object-cover"></video>
             {% else %}
-              <div class="w-full h-full flex items-center justify-center text-2xl">📄</div>
+              <div class="w-full h-full flex items-center justify-center text-neutral-400">{{ icons.icon('description', size=24) }}</div>
             {% endif %}
-            <span class="absolute top-1.5 left-1.5 w-5 h-5 rounded-full bg-white/80 flex items-center justify-center text-[10px]"
+            <span class="absolute top-1.5 left-1.5 w-5 h-5 rounded-full bg-white/90 flex items-center justify-center text-[10px] font-medium"
                   x-text="selected.includes({{ file.id }}) ? (selected.indexOf({{ file.id }}) + 1) : ''"></span>
           </label>
         {% endfor %}
@@ -51,7 +51,7 @@
       {% if folders %}
         <div class="mb-4">
           <label class="block text-sm font-medium text-neutral-700 mb-1">폴더 선택</label>
-          <select name="folder_id" class="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm">
+          <select name="folder_id" class="w-full rounded-lg border border-neutral-200 px-3.5 py-2.5 text-sm">
             {% for f in folders %}
               <option value="{{ f.id }}">{{ f.name }}</option>
             {% endfor %}
@@ -61,15 +61,14 @@
 
       <div class="mb-3">
         <input type="text" name="title" placeholder="제목 (선택)"
-               class="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+               class="w-full rounded-lg border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200">
       </div>
       <div class="mb-5">
         <textarea name="content" rows="3" placeholder="이 게시물에 대해 이야기해보세요..."
-                  class="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400"></textarea>
+                  class="w-full rounded-lg border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200"></textarea>
       </div>
 
-      <button type="submit"
-              class="w-full bg-gradient-to-r from-indigo-500 to-fuchsia-500 text-white font-semibold py-3 rounded-xl hover:opacity-90 transition">
+      <button type="submit" class="btn-primary w-full py-3">
         게시하기
       </button>
     </form>

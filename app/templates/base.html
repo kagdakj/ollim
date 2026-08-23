@@ -1,3 +1,4 @@
+{% import "_icons.html" as icons %}
 <!doctype html>
 <html lang="ko" class="h-full">
 <head>
@@ -5,101 +6,312 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{% block title %}Ollim{% endblock %}</title>
 
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/htmx.org@1.9.12"></script>
   <script defer src="https://unpkg.com/alpinejs@3.14.1/dist/cdn.min.js"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   {% block extra_head %}{% endblock %}
 </head>
-<body class="h-full bg-neutral-50 text-neutral-900 antialiased">
-
+<body class="h-full text-neutral-900 antialiased">
   <div class="flex min-h-full">
-
-    <!-- ===== Desktop sidebar ===== -->
-    <aside class="hidden md:flex md:flex-col md:w-60 md:shrink-0 border-r border-neutral-200 bg-white px-4 py-6 sticky top-0 h-screen">
-      <a href="{{ url_for('main.home') }}" class="flex items-center gap-2 px-2 mb-8">
-        <span class="text-2xl">🪄</span>
-        <span class="text-xl font-bold bg-gradient-to-r from-indigo-500 to-fuchsia-500 bg-clip-text text-transparent">Ollim</span>
+    <aside class="app-sidebar hidden md:flex md:flex-col md:w-60 md:shrink-0 sticky top-0 h-screen px-4 py-6">
+      <a href="{{ url_for('main.home') }}" class="px-2 mb-8">
+        <span class="text-xl font-semibold tracking-tight text-neutral-900">Ollim</span>
       </a>
 
-      <nav class="flex flex-col gap-1 text-[15px]">
+      <nav class="flex flex-col gap-0.5 text-[15px]">
         {% set nav_items = [
-          ('main.home', '🏠', '홈'),
-          ('main.explore', '🔍', '둘러보기'),
-          ('drive.index', '☁️', '내 드라이브'),
-          ('communities.index', '🌐', '커뮤니티'),
-          ('social.index', '👥', '친구'),
-          ('chat.index', '💬', '메시지'),
-          ('achievements.index', '🏆', '업적'),
+          ('main.home', 'home', '홈'),
+          ('main.explore', 'search', '둘러보기'),
+          ('drive.index', 'cloud', '내 드라이브'),
+          ('communities.index', 'public', '커뮤니티'),
+          ('social.index', 'group', '친구'),
+          ('chat.index', 'chat_bubble', '메시지'),
+          ('achievements.index', 'trophy', '업적'),
         ] %}
-        {% for endpoint, icon, label in nav_items %}
+        {% for endpoint, icon_name, label in nav_items %}
           {% set is_active = request.endpoint == endpoint %}
-          <a href="{{ url_for(endpoint) }}"
-             class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition
-                    {{ 'bg-indigo-50 text-indigo-600 font-semibold' if is_active else 'text-neutral-600 hover:bg-neutral-100' }}">
-            <span class="text-lg">{{ icon }}</span>
+          <a href="{{ url_for(endpoint) }}" class="nav-item {{ 'active' if is_active else '' }}">
+            {{ icons.icon(icon_name, size=20) }}
             <span>{{ label }}</span>
           </a>
         {% endfor %}
 
-        <a href="{{ url_for('communities.create') }}"
-           class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-neutral-600 hover:bg-neutral-100 transition">
-          <span class="text-lg">➕</span>
+        <a href="{{ url_for('communities.create') }}" class="nav-item mt-1">
+          {{ icons.icon('add', size=20) }}
           <span>커뮤니티 만들기</span>
         </a>
       </nav>
 
       <div class="mt-auto flex flex-col gap-1">
         <a href="{{ url_for('users.profile', username=current_user.username) }}"
-           class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-neutral-600 hover:bg-neutral-100 transition">
-          <span class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-400 to-fuchsia-400 flex items-center justify-center text-white text-sm font-bold">
-            {{ current_user.display[:1]|upper }}
-          </span>
-          <span class="flex flex-col leading-tight">
-            <span class="font-semibold text-neutral-900">{{ current_user.display }}</span>
-            <span class="text-xs text-neutral-400">Lv.{{ current_user.level }} · {{ current_user.points }}p</span>
+           class="flex items-center gap-3 rounded-xl border border-neutral-200 bg-white p-3 transition hover:bg-neutral-50">
+          <span class="avatar h-9 w-9 text-sm">{{ current_user.display[:1]|upper }}</span>
+          <span class="flex flex-col leading-tight min-w-0">
+            <span class="font-medium text-neutral-900 truncate">{{ current_user.display }}</span>
+            <span class="text-xs text-neutral-500">Lv.{{ current_user.level }} · {{ current_user.points }}p</span>
           </span>
         </a>
-        <a href="{{ url_for('auth.logout') }}" class="px-3 py-2 text-sm text-neutral-400 hover:text-neutral-600">로그아웃</a>
+        <a href="{{ url_for('auth.logout') }}" class="px-3 py-2 text-sm text-neutral-500 transition hover:text-neutral-800">로그아웃</a>
       </div>
     </aside>
 
-    <!-- ===== Main column ===== -->
     <div class="flex-1 min-w-0 pb-20 md:pb-0">
-
-      <!-- Mobile top bar -->
-      <header class="md:hidden sticky top-0 z-20 flex items-center justify-between bg-white/90 backdrop-blur border-b border-neutral-200 px-4 py-3">
-        <a href="{{ url_for('main.home') }}" class="text-lg font-bold bg-gradient-to-r from-indigo-500 to-fuchsia-500 bg-clip-text text-transparent">🪄 Ollim</a>
-        <a href="{{ url_for('users.profile', username=current_user.username) }}"
-           class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-400 to-fuchsia-400 flex items-center justify-center text-white text-xs font-bold">
+      <header class="md:hidden sticky top-0 z-20 flex items-center justify-between border-b border-neutral-200 bg-white/95 px-4 py-3 backdrop-blur">
+        <a href="{{ url_for('main.home') }}" class="text-lg font-semibold tracking-tight text-neutral-900">Ollim</a>
+        <a href="{{ url_for('users.profile', username=current_user.username) }}" class="avatar h-8 w-8 text-xs">
           {{ current_user.display[:1]|upper }}
         </a>
       </header>
 
       {% include "_flash.html" %}
 
-      <main class="max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
-        {% block content %}{% endblock %}
+      <main class="mx-auto max-w-4xl px-3 py-4 sm:px-5 sm:py-6">
+        <div class="feed-surface app-shell rounded-2xl p-3 sm:p-5">
+          {% block content %}{% endblock %}
+        </div>
       </main>
     </div>
   </div>
 
-  <!-- ===== Mobile bottom nav ===== -->
-  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-neutral-200 flex items-center justify-between px-2 py-2"
+  <!-- 댓글창(하단 시트): 홈/커뮤니티 피드에서 새로고침 없이 댓글을 보고 달 수 있도록 하는 전역 모달 -->
+  <div x-data="commentSheet()" x-show="open" x-cloak
+       x-init="window.Ollim.openCommentSheet = (postId) => openFor(postId)"
+       @keydown.escape.window="close()"
+       class="fixed inset-0 z-50 flex items-end justify-center sm:items-center" style="display:none">
+    <div class="absolute inset-0 bg-black/40" @click="close()"></div>
+    <div class="relative w-full sm:max-w-lg sm:rounded-2xl rounded-t-2xl bg-white shadow-lg flex flex-col"
+         style="max-height: 80vh;">
+      <div class="flex items-center justify-between border-b border-neutral-100 px-4 py-3">
+        <span class="text-sm font-semibold text-neutral-900">댓글</span>
+        <button type="button" @click="close()" class="text-neutral-400 hover:text-neutral-700">{{ icons.icon('close', size=20) }}</button>
+      </div>
+      <div class="flex-1 overflow-y-auto px-4 py-3 space-y-3" x-ref="list">
+        <template x-if="loading">
+          <p class="text-sm text-neutral-400">불러오는 중...</p>
+        </template>
+        <template x-if="!loading && comments.length === 0">
+          <p class="text-sm text-neutral-400">아직 댓글이 없어요. 첫 댓글을 남겨보세요!</p>
+        </template>
+        <template x-for="c in comments" :key="c.id">
+          <div class="flex gap-2.5">
+            <div class="avatar h-7 w-7 text-xs shrink-0" x-text="c.author_initial"></div>
+            <div class="min-w-0">
+              <span class="text-sm font-semibold" x-text="c.author_display"></span>
+              <span class="ml-1 text-sm text-neutral-700" x-text="c.content"></span>
+              <div class="text-[11px] text-neutral-400" x-text="c.created_at"></div>
+            </div>
+          </div>
+        </template>
+      </div>
+      <form class="flex gap-2 border-t border-neutral-100 px-4 py-3" @submit.prevent="submit()">
+        <input type="text" x-model="draft" placeholder="댓글 달기..." required
+               class="flex-1 rounded-lg border border-neutral-200 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200">
+        <button type="submit" class="btn-primary px-4 py-2 text-sm" :disabled="!draft.trim()">게시</button>
+      </form>
+    </div>
+  </div>
+
+  <nav class="md:hidden fixed inset-x-0 bottom-0 z-30 flex items-center justify-between border-t border-neutral-200 bg-white/95 px-2 py-2 backdrop-blur"
        style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom));">
     {% set mobile_items = [
-      ('main.home', '🏠'),
-      ('communities.index', '🌐'),
+      ('main.home', 'home'),
+      ('communities.index', 'public'),
     ] %}
-    {% for endpoint, icon in mobile_items %}
-      <a href="{{ url_for(endpoint) }}" class="flex-1 text-center py-1.5 rounded-lg text-xl {{ 'text-indigo-600' if request.endpoint == endpoint else 'text-neutral-400' }}">{{ icon }}</a>
+    {% for endpoint, icon_name in mobile_items %}
+      <a href="{{ url_for(endpoint) }}" class="flex-1 flex justify-center py-1.5 {{ 'text-neutral-900' if request.endpoint == endpoint else 'text-neutral-400' }}">{{ icons.icon(icon_name, size=24) }}</a>
     {% endfor %}
     <a href="{{ url_for('posts.new') }}" class="flex-1 flex justify-center">
-      <span class="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-white flex items-center justify-center text-2xl leading-none">+</span>
+      <span class="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900 text-white">
+        {{ icons.icon('add', size=20) }}
+      </span>
     </a>
-    <a href="{{ url_for('chat.index') }}" class="flex-1 text-center py-1.5 rounded-lg text-xl {{ 'text-indigo-600' if request.endpoint == 'chat.index' else 'text-neutral-400' }}">💬</a>
-    <a href="{{ url_for('users.profile', username=current_user.username) }}" class="flex-1 text-center py-1.5 rounded-lg text-xl {{ 'text-indigo-600' if request.endpoint == 'users.profile' else 'text-neutral-400' }}">👤</a>
+    <a href="{{ url_for('chat.index') }}" class="flex-1 flex justify-center py-1.5 {{ 'text-neutral-900' if request.endpoint == 'chat.index' else 'text-neutral-400' }}">{{ icons.icon('chat_bubble', size=24) }}</a>
+    <a href="{{ url_for('users.profile', username=current_user.username) }}" class="flex-1 flex justify-center py-1.5 {{ 'text-neutral-900' if request.endpoint == 'users.profile' else 'text-neutral-400' }}">{{ icons.icon('person', size=24) }}</a>
   </nav>
+  <script>
+    // ---- 좋아요 / 댓글창을 새로고침 없이 처리하기 위한 공용 헬퍼 ----
+    window.Ollim = window.Ollim || {};
 
+    function csrfHeaders(extra) {
+      return Object.assign({ "X-Requested-With": "fetch" }, extra || {});
+    }
+
+    // 좋아요 버튼(탭) : 좋아요/취소 토글. btn 안의 [data-role=count] 텍스트와 아이콘 filled 상태를 갱신한다.
+    Ollim.toggleLike = function (btn, postId) {
+      fetch(`/posts/${postId}/like`, { method: "POST", headers: csrfHeaders() })
+        .then((r) => r.json())
+        .then((data) => Ollim._applyLikeState(postId, data.liked, data.like_count))
+        .catch(() => {});
+    };
+
+    // 더블탭 좋아요(인스타 스타일) : 이미 좋아요 상태면 그대로 두고, 아니면 좋아요만 누른다. 하트 애니메이션도 띄운다.
+    Ollim.doubleTapLike = function (mediaEl, postId) {
+      fetch(`/posts/${postId}/like?mode=force`, { method: "POST", headers: csrfHeaders() })
+        .then((r) => r.json())
+        .then((data) => {
+          Ollim._applyLikeState(postId, data.liked, data.like_count);
+          Ollim._burstHeart(mediaEl);
+        })
+        .catch(() => {});
+    };
+
+    Ollim._applyLikeState = function (postId, liked, count) {
+      document.querySelectorAll(`[data-post-id="${postId}"] [data-like-btn]`).forEach((btn) => {
+        const icon = btn.querySelector(".msr");
+        if (icon) icon.classList.toggle("filled", liked);
+        btn.classList.toggle("text-red-500", liked);
+        btn.classList.toggle("text-neutral-400", !liked);
+      });
+      document.querySelectorAll(`[data-post-id="${postId}"] [data-like-count]`).forEach((el) => {
+        el.textContent = count;
+      });
+    };
+
+    Ollim._burstHeart = function (mediaEl) {
+      if (!mediaEl) return;
+      const heart = document.createElement("span");
+      heart.className = "msr filled heart-burst";
+      heart.textContent = "favorite";
+      heart.setAttribute("aria-hidden", "true");
+      mediaEl.appendChild(heart);
+      window.setTimeout(() => heart.remove(), 800);
+    };
+
+    // 이미지 위 더블탭 감지 (모바일 터치 + 데스크톱 더블클릭 공용)
+    Ollim.bindDoubleTap = function (el, postId) {
+      let lastTap = 0;
+      el.addEventListener("click", () => {
+        const now = Date.now();
+        if (now - lastTap < 350) {
+          Ollim.doubleTapLike(el, postId);
+          lastTap = 0;
+        } else {
+          lastTap = now;
+        }
+      });
+    };
+
+    // 게시물 상세 페이지의 댓글 폼 (새로고침 없이 목록에 바로 추가)
+    Ollim.submitDetailComment = function (event, postId) {
+      const form = event.target;
+      const input = form.querySelector('input[name="content"]');
+      const content = (input.value || "").trim();
+      if (!content) return false;
+      const body = new FormData();
+      body.append("content", content);
+      fetch(`/posts/${postId}/comment`, { method: "POST", headers: csrfHeaders(), body })
+        .then((r) => r.json())
+        .then((data) => {
+          if (!data.ok) return;
+          const list = document.getElementById("detail-comment-list");
+          const empty = document.getElementById("detail-no-comments");
+          if (empty) empty.remove();
+          if (list) {
+            const row = document.createElement("div");
+            row.className = "flex gap-2.5";
+
+            const avatar = document.createElement("div");
+            avatar.className = "avatar h-7 w-7 text-xs";
+            avatar.textContent = data.comment.author_initial;
+
+            const body2 = document.createElement("div");
+            const author = document.createElement("span");
+            author.className = "text-sm font-semibold";
+            author.textContent = data.comment.author_display;
+            const contentSpan = document.createElement("span");
+            contentSpan.className = "text-sm text-neutral-700 ml-1";
+            contentSpan.textContent = data.comment.content;
+            const time = document.createElement("div");
+            time.className = "text-[11px] text-neutral-400";
+            time.textContent = data.comment.created_at;
+
+            body2.append(author, contentSpan, time);
+            row.append(avatar, body2);
+            list.appendChild(row);
+          }
+          document.querySelectorAll(`[data-post-id="${postId}"] [data-comment-count]`).forEach((el) => {
+            el.textContent = data.comment_count;
+          });
+          input.value = "";
+        })
+        .catch(() => {});
+      return false;
+    };
+
+    document.addEventListener("DOMContentLoaded", () => {
+      document.querySelectorAll("[data-doubletap-post]").forEach((el) => {
+        Ollim.bindDoubleTap(el, el.getAttribute("data-doubletap-post"));
+      });
+    });
+
+    // ---- 댓글창(하단 시트) Alpine 컴포넌트 ----
+    function commentSheet() {
+      return {
+        open: false,
+        loading: false,
+        postId: null,
+        comments: [],
+        draft: "",
+        openFor(postId) {
+          this.postId = postId;
+          this.open = true;
+          this.loading = true;
+          this.comments = [];
+          fetch(`/posts/${postId}/comments`, { headers: csrfHeaders() })
+            .then((r) => r.json())
+            .then((data) => {
+              this.comments = data.comments || [];
+              this.loading = false;
+              this.$nextTick(() => {
+                if (this.$refs.list) this.$refs.list.scrollTop = this.$refs.list.scrollHeight;
+              });
+            })
+            .catch(() => {
+              this.loading = false;
+            });
+        },
+        close() {
+          this.open = false;
+          this.draft = "";
+        },
+        submit() {
+          const content = this.draft.trim();
+          if (!content || !this.postId) return;
+          const body = new FormData();
+          body.append("content", content);
+          fetch(`/posts/${this.postId}/comment`, { method: "POST", headers: csrfHeaders(), body })
+            .then((r) => r.json())
+            .then((data) => {
+              if (data.ok) {
+                this.comments.push(data.comment);
+                this.draft = "";
+                document.querySelectorAll(`[data-post-id="${this.postId}"] [data-comment-count]`).forEach((el) => {
+                  el.textContent = data.comment_count;
+                });
+                this.$nextTick(() => {
+                  if (this.$refs.list) this.$refs.list.scrollTop = this.$refs.list.scrollHeight;
+                });
+              }
+            })
+            .catch(() => {});
+        },
+      };
+    }
+
+    // 캐러셀(사진 여러장) 스크롤 위치에 따라 인디케이터(점) 표시
+    function carouselDots(count) {
+      return {
+        idx: 0,
+        count: count,
+        onScroll(e) {
+          const w = e.target.clientWidth || 1;
+          this.idx = Math.max(0, Math.min(this.count - 1, Math.round(e.target.scrollLeft / w)));
+        },
+      };
+    }
+  </script>
 </body>
 </html>

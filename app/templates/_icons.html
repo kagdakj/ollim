@@ -1,0 +1,4 @@
+{# Google Material Symbols helper. Usage: {{ icon('home') }}, {{ icon('favorite', filled=True) }} #}
+{% macro icon(name, size=20, filled=False, extra='') -%}
+<span class="msr{{ ' filled' if filled else '' }}{{ ' ' + extra if extra else '' }}" style="font-size:{{ size }}px" aria-hidden="true">{{ name }}</span>
+{%- endmacro %}

@@ -1,31 +1,31 @@
 {% extends "base.html" %}
+{% import "_icons.html" as icons %}
 {% block title %}커뮤니티 · Ollim{% endblock %}
 
 {% block content %}
   <div class="flex items-center justify-between mb-5">
-    <h1 class="text-lg font-bold">🌐 커뮤니티</h1>
-    <a href="{{ url_for('communities.create') }}" class="text-sm font-semibold px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-500 to-fuchsia-500 text-white">
-      + 만들기
+    <h1 class="text-lg font-semibold text-neutral-900">커뮤니티</h1>
+    <a href="{{ url_for('communities.create') }}" class="btn-primary px-3.5 py-2 text-sm">
+      만들기
     </a>
   </div>
 
   {% if not communities %}
     <div class="text-center py-20 text-neutral-400">
-      <div class="text-5xl mb-3">🌐</div>
       <p class="mb-2">아직 커뮤니티가 없어요.</p>
-      <a href="{{ url_for('communities.create') }}" class="text-indigo-600 font-medium hover:underline">첫 커뮤니티를 만들어보세요 →</a>
+      <a href="{{ url_for('communities.create') }}" class="text-neutral-900 font-medium hover:underline">첫 커뮤니티를 만들어보세요</a>
     </div>
   {% else %}
     <div class="grid sm:grid-cols-2 gap-3">
       {% for community in communities %}
         <a href="{{ url_for('communities.detail', slug=community.slug) }}"
-           class="block p-4 rounded-2xl border border-neutral-200 bg-white hover:border-indigo-300 transition">
+           class="block p-4 rounded-xl border border-neutral-200 bg-white hover:border-neutral-300 transition">
           <div class="flex items-center gap-3">
-            <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-400 to-fuchsia-400 flex items-center justify-center text-white text-lg font-bold">
+            <div class="avatar w-11 h-11 text-lg">
               {{ community.name[:1]|upper }}
             </div>
             <div class="min-w-0">
-              <p class="font-semibold truncate">{{ community.name }}</p>
+              <p class="font-medium truncate">{{ community.name }}</p>
               <p class="text-xs text-neutral-400">c/{{ community.slug }} · 멤버 {{ community.member_count }}명</p>
             </div>
           </div>

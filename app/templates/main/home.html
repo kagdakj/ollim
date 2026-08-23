@@ -1,24 +1,28 @@
 {% extends "base.html" %}
+{% import "_icons.html" as icons %}
 {% block title %}홈 · Ollim{% endblock %}
 
 {% block content %}
-  <div class="flex items-center justify-between mb-4">
-    <h1 class="text-lg font-bold">홈</h1>
-    <a href="{{ url_for('main.explore') }}" class="text-sm text-indigo-600 font-medium">🔥 인기 게시물 →</a>
+  <div class="mb-5 flex items-center justify-between gap-3">
+    <h1 class="text-xl font-semibold text-neutral-900">홈</h1>
+    <a href="{{ url_for('main.explore') }}" class="btn-secondary px-3.5 py-2 text-sm">
+      인기 게시물
+    </a>
   </div>
 
   {% if not posts %}
-    <div class="text-center py-24 text-neutral-400">
-      <div class="text-5xl mb-3">🌱</div>
-      <p class="mb-1">아직 피드에 표시할 게시물이 없어요.</p>
-      <p class="text-sm">
-        <a href="{{ url_for('drive.index') }}" class="text-indigo-600 hover:underline">드라이브</a>에 파일을 올리고
-        <a href="{{ url_for('communities.index') }}" class="text-indigo-600 hover:underline">커뮤니티</a>에서 첫 게시물을 공유해보세요.
+    <div class="rounded-2xl border border-dashed border-neutral-200 px-6 py-16 text-center">
+      <p class="mb-2 text-base font-medium text-neutral-700">아직 피드에 표시할 게시물이 없어요.</p>
+      <p class="text-sm text-neutral-500">
+        <a href="{{ url_for('drive.index') }}" class="font-medium text-neutral-900 hover:underline">드라이브</a>에 파일을 올리고
+        <a href="{{ url_for('communities.index') }}" class="font-medium text-neutral-900 hover:underline">커뮤니티</a>에서 첫 게시물을 공유해보세요.
       </p>
     </div>
   {% else %}
-    {% for post in posts %}
-      {% include "posts/_post_card.html" %}
-    {% endfor %}
+    <div class="space-y-4">
+      {% for post in posts %}
+        {% include "posts/_post_card.html" %}
+      {% endfor %}
+    </div>
   {% endif %}
 {% endblock %}

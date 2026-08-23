@@ -1,6 +1,6 @@
 import os
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 
 from app.communities.models import Community, CommunityFolder
@@ -11,6 +11,11 @@ from app.extensions import db
 from app.posts.models import Comment, Like, Post, PostFile, PostView
 
 posts_bp = Blueprint("posts", __name__)
+
+
+def _wants_json():
+    """fetch()로 온 요청인지 확인 (일반 폼 제출과 구분해서 리다이렉트 대신 JSON을 준다)."""
+    return request.headers.get("X-Requested-With") == "fetch"
 
 
 @posts_bp.route("/new", methods=["GET", "POST"])
@@ -144,15 +149,25 @@ def detail(post_id):
 def like(post_id):
     post = Post.query.filter_by(id=post_id, is_deleted=False).first_or_404()
     existing = Like.query.filter_by(post_id=post.id, user_id=current_user.id).first()
+    # mode=force : 인스타처럼 더블탭했을 때는 항상 "좋아요"만 누르고, 이미 눌러져 있으면 그대로 둔다(토글 안 함).
+    force = request.args.get("mode") == "force"
 
     if existing:
-        db.session.delete(existing)
-        post.like_count = max(0, (post.like_count or 0) - 1)
+        if force:
+            liked = True
+        else:
+            db.session.delete(existing)
+            post.like_count = max(0, (post.like_count or 0) - 1)
+            liked = False
     else:
         db.session.add(Like(post_id=post.id, user_id=current_user.id))
         post.like_count = (post.like_count or 0) + 1
+        liked = True
 
     db.session.commit()
+
+    if _wants_json():
+        return jsonify(liked=liked, like_count=post.like_count)
     return redirect(request.referrer or url_for("posts.detail", post_id=post.id))
 
 
@@ -184,8 +199,53 @@ def serve_file(file_id):
 def comment(post_id):
     post = Post.query.filter_by(id=post_id, is_deleted=False).first_or_404()
     content = request.form.get("content", "").strip()
+    new_comment = None
     if content:
-        db.session.add(Comment(post_id=post.id, author_id=current_user.id, content=content))
+        new_comment = Comment(post_id=post.id, author_id=current_user.id, content=content)
+        db.session.add(new_comment)
         post.comment_count = (post.comment_count or 0) + 1
         db.session.commit()
+
+    if _wants_json():
+        if new_comment is None:
+            return jsonify(ok=False, error="댓글 내용을 입력해주세요."), 400
+        return jsonify(
+            ok=True,
+            comment_count=post.comment_count,
+            comment={
+                "id": new_comment.id,
+                "author_display": current_user.display,
+                "author_initial": current_user.display[:1].upper(),
+                "content": new_comment.content,
+                "created_at": new_comment.created_at.strftime("%Y-%m-%d %H:%M"),
+            },
+        )
     return redirect(url_for("posts.detail", post_id=post.id))
+
+
+@posts_bp.route("/<int:post_id>/comments")
+@login_required
+def comments_json(post_id):
+    """댓글창(하단 시트)을 열 때 홈/커뮤니티 피드에서 새로고침 없이 댓글 목록을 불러오기 위한 엔드포인트."""
+    post = Post.query.filter_by(id=post_id, is_deleted=False).first_or_404()
+    comments = (
+        Comment.query.filter_by(post_id=post.id, is_deleted=False).order_by(Comment.created_at.asc()).all()
+    )
+    liked = Like.query.filter_by(post_id=post.id, user_id=current_user.id).first() is not None
+    return jsonify(
+        post_id=post.id,
+        title=post.title,
+        like_count=post.like_count,
+        liked=liked,
+        comment_count=post.comment_count,
+        comments=[
+            {
+                "id": c.id,
+                "author_display": c.author.display,
+                "author_initial": c.author.display[:1].upper(),
+                "content": c.content,
+                "created_at": c.created_at.strftime("%Y-%m-%d %H:%M"),
+            }
+            for c in comments
+        ],
+    )

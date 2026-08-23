@@ -1,14 +1,15 @@
 {% extends "base.html" %}
+{% import "_icons.html" as icons %}
 {% block title %}커뮤니티 만들기 · Ollim{% endblock %}
 
 {% block content %}
-  <h1 class="text-lg font-bold mb-5">➕ 새 커뮤니티 만들기</h1>
+  <h1 class="text-lg font-semibold text-neutral-900 mb-5">새 커뮤니티 만들기</h1>
 
   <form method="post" class="bg-white border border-neutral-200 rounded-2xl p-6 space-y-4 max-w-lg">
     <div>
       <label class="block text-sm font-medium text-neutral-700 mb-1">커뮤니티 이름</label>
       <input type="text" name="name" value="{{ name or '' }}" required
-             class="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+             class="w-full rounded-lg border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200">
     </div>
     <div>
       <label class="block text-sm font-medium text-neutral-700 mb-1">URL (c/…)</label>
@@ -16,17 +17,16 @@
         <span class="text-sm text-neutral-400">c/</span>
         <input type="text" name="slug" value="{{ slug or '' }}" required pattern="[a-z0-9][a-z0-9-]{1,49}"
                placeholder="photography"
-               class="flex-1 rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+               class="flex-1 rounded-lg border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200">
       </div>
       <p class="text-xs text-neutral-400 mt-1">영문 소문자 / 숫자 / 하이픈만 사용 가능</p>
     </div>
     <div>
       <label class="block text-sm font-medium text-neutral-700 mb-1">소개</label>
       <textarea name="description" rows="3"
-                class="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">{{ description or '' }}</textarea>
+                class="w-full rounded-lg border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200">{{ description or '' }}</textarea>
     </div>
-    <button type="submit"
-            class="w-full bg-gradient-to-r from-indigo-500 to-fuchsia-500 text-white font-semibold py-2.5 rounded-xl hover:opacity-90 transition">
+    <button type="submit" class="btn-primary w-full py-2.5">
       만들기
     </button>
   </form>

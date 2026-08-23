@@ -1,25 +1,25 @@
 {% extends "base.html" %}
+{% import "_icons.html" as icons %}
 {% block title %}업적 · Ollim{% endblock %}
 
 {% block content %}
   <div class="mb-4">
-    <h1 class="text-lg font-bold">🏅 업적</h1>
+    <h1 class="text-lg font-semibold text-neutral-900">업적</h1>
     <p class="text-sm text-neutral-400">활동을 통해 업적을 달성하고 프로필을 꾸며보세요. (달성 판정 로직은 다음 단계에서 연결돼요)</p>
   </div>
 
   <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
     {% for a in achievements %}
       <div class="bg-white border border-neutral-200 rounded-2xl p-4 flex flex-col items-center text-center gap-2 opacity-70">
-        <div class="w-12 h-12 rounded-xl bg-neutral-100 flex items-center justify-center text-2xl">
-          {{ a.icon or "🏆" }}
+        <div class="w-12 h-12 rounded-full bg-neutral-100 flex items-center justify-center text-neutral-500">
+          {{ icons.icon('trophy', size=22) }}
         </div>
         <p class="text-sm font-semibold">{{ a.name }}</p>
         <p class="text-xs text-neutral-400 line-clamp-2">{{ a.description }}</p>
-        <span class="text-xs font-medium text-indigo-500">+{{ a.xp_reward }} XP</span>
+        <span class="text-xs font-medium text-neutral-500">+{{ a.xp_reward }} XP</span>
       </div>
     {% else %}
       <div class="col-span-full text-center py-16 text-neutral-400">
-        <div class="text-4xl mb-2">🏅</div>
         <p>아직 등록된 업적이 없어요. <code class="text-xs">flask seed-db</code>를 실행해 보세요.</p>
       </div>
     {% endfor %}

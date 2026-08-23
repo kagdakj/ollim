@@ -1,72 +1,78 @@
+{% import "_icons.html" as icons %}
 {# 필요한 컨텍스트: post, liked_ids(set) #}
-<article class="bg-white border border-neutral-200 rounded-2xl overflow-hidden mb-4">
-
-  <div class="flex items-center gap-3 px-4 py-3">
-    <a href="{{ url_for('users.profile', username=post.author.username) }}"
-       class="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-400 to-fuchsia-400 flex items-center justify-center text-white text-sm font-bold shrink-0">
+<article class="soft-card overflow-hidden rounded-2xl p-3 sm:p-4" data-post-id="{{ post.id }}">
+  <div class="flex items-center gap-3 px-1 pb-3">
+    <a href="{{ url_for('users.profile', username=post.author.username) }}" class="avatar h-9 w-9 text-sm">
       {{ post.author.display[:1]|upper }}
     </a>
-    <div class="min-w-0">
-      <a href="{{ url_for('users.profile', username=post.author.username) }}" class="font-semibold text-sm hover:underline">
-        {{ post.author.display }}
-      </a>
-      {% if post.community %}
-        <span class="text-neutral-400 text-sm">·</span>
-        <a href="{{ url_for('communities.detail', slug=post.community.slug) }}" class="text-sm text-indigo-500 hover:underline">
-          {{ post.community.name }}
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1.5 text-sm">
+        <a href="{{ url_for('users.profile', username=post.author.username) }}" class="font-medium text-neutral-900 hover:underline">
+          {{ post.author.display }}
         </a>
-      {% endif %}
+        {% if post.community %}
+          <span class="text-neutral-300">·</span>
+          <a href="{{ url_for('communities.detail', slug=post.community.slug) }}" class="font-medium text-neutral-600 hover:underline">
+            {{ post.community.name }}
+          </a>
+        {% endif %}
+      </div>
       <div class="text-xs text-neutral-400">Lv.{{ post.author.level }} · {{ post.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
     </div>
   </div>
 
   {% if post.attachments %}
-    <div class="relative bg-neutral-100">
-      <div class="flex overflow-x-auto no-scrollbar carousel-track">
+    <div class="relative overflow-hidden rounded-xl bg-neutral-100" data-doubletap-post="{{ post.id }}"
+         {% if post.attachments|length > 1 %}x-data="carouselDots({{ post.attachments|length }})"{% endif %}>
+      <div class="carousel-track flex overflow-x-auto no-scrollbar" {% if post.attachments|length > 1 %}@scroll="onScroll($event)"{% endif %}>
         {% for att in post.attachments %}
-          <div class="carousel-item w-full shrink-0 aspect-square flex items-center justify-center bg-black">
+          <div class="carousel-item flex aspect-[1.15] w-full shrink-0 items-center justify-center bg-neutral-900">
             {% if att.file.is_image %}
-              <img src="{{ url_for('posts.serve_file', file_id=att.file.id) }}" class="w-full h-full object-cover" alt="{{ att.caption or post.title or '' }}">
+              <img src="{{ url_for('posts.serve_file', file_id=att.file.id) }}" class="h-full w-full object-cover" alt="{{ att.caption or post.title or '' }}" draggable="false">
             {% elif att.file.is_video %}
-              <video src="{{ url_for('posts.serve_file', file_id=att.file.id) }}" class="w-full h-full object-cover" controls></video>
+              <video src="{{ url_for('posts.serve_file', file_id=att.file.id) }}" class="h-full w-full object-cover" controls></video>
             {% else %}
-              <div class="text-white text-sm p-6 text-center">📄 {{ att.file.original_name }}</div>
+              <div class="flex items-center gap-2 p-6 text-center text-sm text-white">{{ icons.icon('description', size=18) }} {{ att.file.original_name }}</div>
             {% endif %}
           </div>
         {% endfor %}
       </div>
       {% if post.attachments|length > 1 %}
-        <span class="absolute top-2 right-2 bg-black/50 text-white text-xs px-2 py-0.5 rounded-full">1 / {{ post.attachments|length }}</span>
+        <div class="pointer-events-none absolute bottom-2 left-1/2 flex -translate-x-1/2 gap-1.5">
+          {% for i in range(post.attachments|length) %}
+            <span class="h-1.5 w-1.5 rounded-full bg-white/50" :class="{ 'bg-white': idx === {{ i }} }"></span>
+          {% endfor %}
+        </div>
       {% endif %}
     </div>
   {% endif %}
 
-  <div class="px-4 pt-3 pb-4">
+  <div class="px-1 pt-4">
     <div class="flex items-center gap-4">
-      <form method="post" action="{{ url_for('posts.like', post_id=post.id) }}">
-        <button type="submit" class="text-xl {{ 'text-rose-500' if post.id in liked_ids else 'text-neutral-400' }} hover:scale-110 transition">
-          {{ '❤️' if post.id in liked_ids else '🤍' }}
-        </button>
-      </form>
-      <a href="{{ url_for('posts.detail', post_id=post.id) }}" class="text-xl text-neutral-400">💬</a>
-      <span class="text-xs text-neutral-400 ml-auto">👁 {{ post.view_count }}</span>
+      <button type="button" data-like-btn onclick="Ollim.toggleLike(this, {{ post.id }})"
+              class="flex items-center {{ 'text-red-500' if post.id in liked_ids else 'text-neutral-400' }} hover:text-red-500 transition">
+        {{ icons.icon('favorite', size=24, filled=(post.id in liked_ids)) }}
+      </button>
+      <button type="button" onclick="Ollim.openCommentSheet({{ post.id }})" class="text-neutral-400 transition hover:text-neutral-700">
+        {{ icons.icon('chat_bubble', size=24) }}
+      </button>
+      <span class="ml-auto inline-flex items-center gap-1 text-xs font-medium text-neutral-400">{{ icons.icon('visibility', size=15) }} {{ post.view_count }}</span>
     </div>
 
-    <div class="mt-2 text-sm">
-      <span class="font-semibold">{{ post.like_count }}명</span> 좋아요
+    <div class="mt-3 text-sm text-neutral-600">
+      <span class="font-semibold text-neutral-900" data-like-count>{{ post.like_count }}</span>명 좋아요
     </div>
 
     {% if post.title %}
-      <a href="{{ url_for('posts.detail', post_id=post.id) }}" class="block mt-1 font-semibold text-sm hover:underline">{{ post.title }}</a>
+      <a href="{{ url_for('posts.detail', post_id=post.id) }}" class="mt-2 block text-base font-semibold text-neutral-900 hover:underline">{{ post.title }}</a>
     {% endif %}
     {% if post.content %}
-      <p class="mt-1 text-sm text-neutral-600 whitespace-pre-line">{{ post.content }}</p>
+      <p class="mt-2 whitespace-pre-line text-sm leading-6 text-neutral-600">{{ post.content }}</p>
     {% endif %}
 
-    {% if post.comment_count %}
-      <a href="{{ url_for('posts.detail', post_id=post.id) }}" class="block mt-2 text-sm text-neutral-400 hover:underline">
-        댓글 {{ post.comment_count }}개 모두 보기
-      </a>
-    {% endif %}
+    <button type="button" onclick="Ollim.openCommentSheet({{ post.id }})"
+            class="mt-3 block text-sm font-medium text-neutral-500 hover:text-neutral-900">
+      댓글 <span data-comment-count>{{ post.comment_count }}</span>개 모두 보기
+    </button>
   </div>
 </article>

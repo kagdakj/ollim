@@ -7,41 +7,39 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
-<body class="h-full min-h-screen bg-gradient-to-br from-indigo-50 via-white to-fuchsia-50 flex items-center justify-center px-4">
+<body class="flex min-h-screen items-center justify-center bg-neutral-100 px-4">
   <div class="w-full max-w-sm">
-    <div class="text-center mb-8">
-      <div class="text-4xl mb-2">🪄</div>
-      <h1 class="text-2xl font-bold bg-gradient-to-r from-indigo-500 to-fuchsia-500 bg-clip-text text-transparent">Ollim 시작하기</h1>
-      <p class="text-neutral-500 text-sm mt-1">내 파일이 곧 나의 첫 게시물이 됩니다</p>
+    <div class="mb-8 text-center">
+      <h1 class="text-2xl font-semibold tracking-tight text-neutral-900">Ollim 시작하기</h1>
+      <p class="mt-2 text-sm text-neutral-500">내 파일이 곧 나의 첫 게시물이 됩니다</p>
     </div>
 
     {% include "_flash.html" %}
 
-    <form method="post" class="bg-white rounded-2xl shadow-sm border border-neutral-100 p-6 space-y-4 mt-4">
+    <form method="post" class="auth-panel mt-4 space-y-4 rounded-2xl p-6">
       <div>
-        <label class="block text-sm font-medium text-neutral-700 mb-1">아이디</label>
+        <label class="mb-1.5 block text-sm font-medium text-neutral-700">아이디</label>
         <input type="text" name="username" value="{{ username or '' }}" required autofocus
-               class="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+               class="w-full rounded-lg border border-neutral-200 px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200">
       </div>
       <div>
-        <label class="block text-sm font-medium text-neutral-700 mb-1">이메일</label>
+        <label class="mb-1.5 block text-sm font-medium text-neutral-700">이메일</label>
         <input type="email" name="email" value="{{ email or '' }}" required
-               class="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+               class="w-full rounded-lg border border-neutral-200 px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200">
       </div>
       <div>
-        <label class="block text-sm font-medium text-neutral-700 mb-1">비밀번호 (6자 이상)</label>
+        <label class="mb-1.5 block text-sm font-medium text-neutral-700">비밀번호 (6자 이상)</label>
         <input type="password" name="password" required minlength="6"
-               class="w-full rounded-xl border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+               class="w-full rounded-lg border border-neutral-200 px-3.5 py-2.5 text-sm text-neutral-900 outline-none transition focus:border-neutral-400 focus:ring-2 focus:ring-neutral-200">
       </div>
-      <button type="submit"
-              class="w-full bg-gradient-to-r from-indigo-500 to-fuchsia-500 text-white font-semibold py-2.5 rounded-xl hover:opacity-90 transition">
+      <button type="submit" class="btn-primary w-full py-2.5">
         가입하기
       </button>
     </form>
 
-    <p class="text-center text-sm text-neutral-500 mt-5">
+    <p class="mt-5 text-center text-sm text-neutral-500">
       이미 계정이 있나요?
-      <a href="{{ url_for('auth.login') }}" class="text-indigo-600 font-medium hover:underline">로그인</a>
+      <a href="{{ url_for('auth.login') }}" class="font-medium text-neutral-900 hover:underline">로그인</a>
     </p>
   </div>
 </body>
