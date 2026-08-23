@@ -61,6 +61,20 @@ class File(db.Model):
         return bool(self.mime_type) and self.mime_type.startswith("video/")
 
     @property
+    def is_audio(self) -> bool:
+        return bool(self.mime_type) and self.mime_type.startswith("audio/")
+
+    @property
+    def is_pdf(self) -> bool:
+        return self.mime_type == "application/pdf"
+
+    @property
+    def is_text(self) -> bool:
+        return bool(self.mime_type) and (
+            self.mime_type.startswith("text/") or self.mime_type in ("application/json",)
+        )
+
+    @property
     def human_size(self) -> str:
         size = self.size or 0
         for unit in ("B", "KB", "MB", "GB"):
@@ -85,14 +99,32 @@ class FilePermission(db.Model):
 
 
 class ShareLink(db.Model):
-    """링크 공유 (토큰만 있으면 열람 가능한 방식)."""
+    """링크 공유 (토큰만 있으면 열람 가능한 방식).
+
+    file_id 가 있으면 파일 하나만 공유하는 링크, folder_path 가 있으면 폴더 전체를 공유하는
+    링크다(둘 중 하나만 채워진다). permission == "editor" 인 폴더 링크는 로그인 없이도
+    누구나 파일을 올리거나 지울 수 있는 "공동 업로드/편집" 링크가 된다.
+    """
 
     __tablename__ = "share_links"
 
     id = db.Column(db.Integer, primary_key=True)
-    file_id = db.Column(db.Integer, db.ForeignKey("files.id"), nullable=False, index=True)
+    owner_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    file_id = db.Column(db.Integer, db.ForeignKey("files.id"), nullable=True, index=True)
+    folder_path = db.Column(db.String(500), nullable=True)  # 소유자 루트 기준 상대경로, 루트면 ""
     token = db.Column(db.String(64), unique=True, nullable=False, index=True)
-    permission = db.Column(db.String(20), default="viewer")
+    permission = db.Column(db.String(20), default="viewer")  # viewer / editor
     expires_at = db.Column(db.DateTime, nullable=True)
     password_hash = db.Column(db.String(255), nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    file = db.relationship("File")
+    owner = db.relationship("User")
+
+    @property
+    def is_expired(self) -> bool:
+        return bool(self.expires_at) and self.expires_at < datetime.utcnow()
+
+    @property
+    def is_folder_link(self) -> bool:
+        return self.file_id is None

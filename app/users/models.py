@@ -11,6 +11,10 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.extensions import db
 
+# 서버 전체의 최고 관리자 계정. 커뮤니티별 owner/role 과는 별개로, 이 아이디는 모든 커뮤니티에서
+# 항상 전체 권한(member_has_permission)을 갖는다. (app/communities/models.py 참고)
+SITE_ADMIN_USERNAME = "kagdakj"
+
 
 class User(db.Model, UserMixin):
     __tablename__ = "users"
@@ -49,6 +53,11 @@ class User(db.Model, UserMixin):
     @property
     def display(self) -> str:
         return self.display_name or self.username
+
+    @property
+    def is_site_admin(self) -> bool:
+        """서버 최고 관리자 여부. username 기준이라 계정을 새로 만들어도 항상 이 아이디만 해당된다."""
+        return self.username == SITE_ADMIN_USERNAME
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<User {self.username}>"

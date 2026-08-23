@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% import "_avatar.html" as avatar_macro %}
+{% block title %}가입 요청 · {{ community.name }}{% endblock %}
+
+{% block content %}
+  <div class="mb-4 flex items-center gap-2">
+    <a href="{{ url_for('communities.detail', slug=community.slug) }}" class="text-neutral-400 hover:text-neutral-900">{{ icons.icon('arrow_back', size=20) }}</a>
+    <h1 class="text-lg font-semibold text-neutral-900">{{ community.name }} · 가입 요청</h1>
+  </div>
+
+  {% if not requests %}
+    <p class="text-sm text-neutral-400 text-center py-16">대기 중인 가입 요청이 없어요.</p>
+  {% else %}
+    <div class="bg-white border border-neutral-200 rounded-2xl divide-y divide-neutral-100">
+      {% for r in requests %}
+        <div class="flex items-center gap-3 p-4">
+          <a href="{{ url_for('users.profile', username=r.user.username) }}">{{ avatar_macro.render(r.user, 'avatar w-10 h-10 text-sm shrink-0') }}</a>
+          <div class="min-w-0 flex-1">
+            <a href="{{ url_for('users.profile', username=r.user.username) }}" class="text-sm font-semibold text-neutral-900 hover:underline">{{ r.user.display }}</a>
+            <p class="text-xs text-neutral-400">@{{ r.user.username }} · {{ r.created_at.strftime('%Y-%m-%d') }}</p>
+          </div>
+          <form method="post" action="{{ url_for('communities.approve_join_request', slug=community.slug, request_id=r.id) }}">
+            <button type="submit" class="btn-primary px-3.5 py-1.5 text-sm">승인</button>
+          </form>
+          <form method="post" action="{{ url_for('communities.reject_join_request', slug=community.slug, request_id=r.id) }}">
+            <button type="submit" class="btn-secondary px-3.5 py-1.5 text-sm text-red-600">거절</button>
+          </form>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endblock %}

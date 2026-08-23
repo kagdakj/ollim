@@ -7,6 +7,40 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 
+def _url_prefix(value):
+    """Normalize an optional URL mount point, e.g. ``/ollim``."""
+    value = (value or "").strip()
+    if not value or value == "/":
+        return ""
+    return "/" + value.strip("/")
+
+
+def database_url(value):
+    """Resolve relative SQLite database files from the project directory."""
+    value = value.strip()
+    sqlite_prefix = "sqlite:///"
+    if not value.startswith(sqlite_prefix):
+        return value
+
+    database_path = value[len(sqlite_prefix) :]
+    if not database_path or database_path == ":memory:" or database_path.startswith(("/", "file:")):
+        return value
+
+    return f"{sqlite_prefix}{BASE_DIR / database_path}"
+
+
+def sqlite_database_path(database_url_value):
+    """Return the filesystem path for an ordinary SQLite URL, if applicable."""
+    sqlite_prefix = "sqlite:///"
+    if not database_url_value.startswith(sqlite_prefix):
+        return None
+
+    database_path = database_url_value[len(sqlite_prefix) :]
+    if not database_path or database_path == ":memory:" or database_path.startswith("file:"):
+        return None
+    return Path(database_path)
+
+
 class Config:
     """Ollim 기본 설정.
 
@@ -17,8 +51,14 @@ class Config:
 
     SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-change-me")
 
-    SQLALCHEMY_DATABASE_URI = os.environ.get(
-        "DATABASE_URL", f"sqlite:///{BASE_DIR / 'instance' / 'ollim.db'}"
+    # Set URL_PREFIX when the app is served below a path such as /ollim.
+    # Leave empty when it is served at the domain root.
+    URL_PREFIX = _url_prefix(os.environ.get("URL_PREFIX"))
+    APPLICATION_ROOT = URL_PREFIX or "/"
+    SESSION_COOKIE_PATH = APPLICATION_ROOT
+
+    SQLALCHEMY_DATABASE_URI = database_url(
+        os.environ.get("DATABASE_URL", f"sqlite:///{BASE_DIR / 'instance' / 'ollim.db'}")
     )
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 

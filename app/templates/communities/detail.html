@@ -4,28 +4,55 @@
 
 {% block content %}
   <!-- Community header -->
-  <div class="bg-white border border-neutral-200 rounded-2xl p-5 mb-4">
+  <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden mb-4">
+    {% if community.banner_file %}
+      <div class="h-28 md:h-36 w-full bg-neutral-100 overflow-hidden">
+        <img src="{{ url_for('communities.banner', slug=community.slug) }}" class="w-full h-full object-cover" alt="">
+      </div>
+    {% endif %}
+    <div class="p-5">
     <div class="flex items-center gap-4">
-      <div class="avatar w-14 h-14 text-xl shrink-0">
-        {{ community.name[:1]|upper }}
+      <div class="avatar w-14 h-14 text-xl shrink-0 overflow-hidden">
+        {% if community.icon_file %}
+          <img src="{{ url_for('communities.icon', slug=community.slug) }}" class="w-full h-full object-cover" alt="">
+        {% else %}
+          {{ community.name[:1]|upper }}
+        {% endif %}
       </div>
       <div class="min-w-0 flex-1">
         <h1 class="text-lg font-semibold text-neutral-900">{{ community.name }}</h1>
         <p class="text-sm text-neutral-400">c/{{ community.slug }} · 멤버 {{ community.member_count }}명</p>
       </div>
-      {% if is_member %}
-        <a href="{{ url_for('posts.new', community=community.slug) }}" class="btn-primary px-3.5 py-2 text-sm shrink-0">
-          새 게시물
-        </a>
-      {% else %}
-        <form method="post" action="{{ url_for('communities.join', slug=community.slug) }}">
-          <button type="submit" class="btn-primary px-4 py-2 text-sm shrink-0">가입하기</button>
-        </form>
-      {% endif %}
+      <div class="flex items-center gap-2 shrink-0">
+        {% if can_manage_members %}
+          <a href="{{ url_for('communities.join_requests', slug=community.slug) }}" class="btn-secondary px-3 py-2 text-sm relative">
+            가입 요청
+            {% if pending_join_count %}<span class="ml-1 text-xs bg-red-500 text-white rounded-full px-1.5">{{ pending_join_count }}</span>{% endif %}
+          </a>
+        {% endif %}
+        <a href="{{ url_for('communities.members', slug=community.slug) }}" class="btn-secondary px-3 py-2 text-sm">멤버</a>
+        {% if can_manage %}
+          <a href="{{ url_for('communities.settings', slug=community.slug) }}" class="btn-secondary px-3 py-2 text-sm">{{ icons.icon('settings', size=18) }}</a>
+        {% endif %}
+        {% if is_member %}
+          <a href="{{ url_for('posts.new', community=community.slug) }}" class="btn-primary px-3.5 py-2 text-sm">
+            새 게시물
+          </a>
+        {% elif pending_join_request %}
+          <span class="text-sm font-medium px-3.5 py-2 rounded-lg bg-neutral-100 text-neutral-400">승인 대기 중</span>
+        {% else %}
+          <form method="post" action="{{ url_for('communities.join', slug=community.slug) }}">
+            <button type="submit" class="btn-primary px-4 py-2 text-sm">
+              {{ '가입 요청' if community.join_policy == 'approval' else '가입하기' }}
+            </button>
+          </form>
+        {% endif %}
+      </div>
     </div>
     {% if community.description %}
       <p class="text-sm text-neutral-600 mt-3">{{ community.description }}</p>
     {% endif %}
+    </div>
   </div>
 
   <!-- Mobile folder chips (가로 스크롤) -->

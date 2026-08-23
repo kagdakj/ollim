@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}공유 링크 · Ollim{% endblock %}
+
+{% block content %}
+  <div class="mb-4">
+    <h1 class="text-lg font-semibold text-neutral-900">공유 링크</h1>
+    <p class="text-sm text-neutral-400">토큰 링크만 있으면 로그인 없이 열어볼 수 있어요. "편집 가능"으로 만들면 방문자가 파일을 올리거나 지울 수 있어요.</p>
+  </div>
+
+  <div class="bg-white border border-neutral-200 rounded-2xl p-5 mb-5">
+    <h2 class="text-sm font-semibold text-neutral-900 mb-3">새 공유 링크 만들기</h2>
+    <form method="post" action="{{ url_for('drive.create_share') }}" x-data="{ targetType: '{{ prefill_type }}' }">
+      <div class="flex gap-2 mb-3 text-sm">
+        <label class="flex items-center gap-1.5">
+          <input type="radio" name="target_type" value="folder" x-model="targetType" {{ 'disabled' if prefill_file }}> 폴더 전체
+        </label>
+        <label class="flex items-center gap-1.5">
+          <input type="radio" name="target_type" value="file" x-model="targetType" {{ 'disabled' if prefill_file }}> 파일 하나
+        </label>
+      </div>
+
+      <div x-show="targetType === 'folder'" class="mb-3">
+        <label class="block text-xs text-neutral-500 mb-1">공유할 폴더</label>
+        <select name="folder_path" class="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm">
+          <option value="" {{ 'selected' if prefill_path == '' else '' }}>내 드라이브 (루트)</option>
+          {% for p in all_folder_paths %}
+            {% if p %}
+              <option value="{{ p }}" {{ 'selected' if p == prefill_path else '' }}>{{ p }}</option>
+            {% endif %}
+          {% endfor %}
+        </select>
+      </div>
+
+      <div x-show="targetType === 'file'" class="mb-3">
+        {% if prefill_file %}
+          <label class="block text-xs text-neutral-500 mb-1">선택한 파일</label>
+          <p class="text-sm bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2">{{ prefill_file.original_name }}</p>
+          <input type="hidden" name="file_id" value="{{ prefill_file.id }}">
+        {% else %}
+          <label class="block text-xs text-neutral-500 mb-1">파일 ID (드라이브에서 파일을 눌러 확인)</label>
+          <input type="number" name="file_id" class="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm" placeholder="예: 12">
+        {% endif %}
+      </div>
+
+      <div class="flex gap-3 mb-3 text-sm">
+        <label class="flex items-center gap-1.5">
+          <input type="radio" name="permission" value="viewer" checked> 보기만 가능
+        </label>
+        <label class="flex items-center gap-1.5">
+          <input type="radio" name="permission" value="editor"> 업로드/편집 가능 (공동 작업용)
+        </label>
+      </div>
+
+      <div class="mb-4">
+        <label class="block text-xs text-neutral-500 mb-1">만료(일, 비우면 무제한)</label>
+        <input type="number" name="expires_days" min="1" class="w-32 rounded-lg border border-neutral-200 px-3 py-2 text-sm">
+      </div>
+
+      {% if following %}
+        <div class="mb-4" x-data="{ open: false }">
+          <button type="button" @click="open = !open" class="text-xs text-neutral-500 hover:text-neutral-800 flex items-center gap-1">
+            팔로우 중인 사람에게 바로 보내기 <span x-text="open ? '▲' : '▼'"></span>
+          </button>
+          <div x-show="open" x-cloak class="mt-2 max-h-40 overflow-y-auto border border-neutral-200 rounded-lg p-2 space-y-1">
+            {% for u in following %}
+              <label class="flex items-center gap-2 text-sm px-1 py-0.5 rounded hover:bg-neutral-50">
+                <input type="checkbox" name="notify_usernames" value="{{ u.username }}">
+                {{ u.display }} <span class="text-neutral-400">@{{ u.username }}</span>
+              </label>
+            {% endfor %}
+          </div>
+        </div>
+      {% endif %}
+
+      <button type="submit" class="btn-primary px-4 py-2 text-sm">링크 만들기</button>
+    </form>
+  </div>
+
+  {% if not links %}
+    <p class="text-sm text-neutral-400 text-center py-10">아직 만든 공유 링크가 없어요.</p>
+  {% else %}
+    <div class="divide-y divide-neutral-100 bg-white border border-neutral-200 rounded-2xl">
+      {% for link in links %}
+        <div class="flex items-center gap-3 p-4">
+          <span class="shrink-0 text-neutral-400">{{ icons.icon('folder' if link.is_folder_link else 'description', size=22) }}</span>
+          <div class="min-w-0 flex-1">
+            <p class="text-sm font-medium text-neutral-900 truncate">
+              {% if link.is_folder_link %}{{ link.folder_path or '내 드라이브 (루트)' }}{% else %}{{ link.file.original_name if link.file else '(삭제된 파일)' }}{% endif %}
+              <span class="ml-2 text-xs font-normal rounded-full px-2 py-0.5 {{ 'bg-amber-100 text-amber-700' if link.permission == 'editor' else 'bg-neutral-100 text-neutral-500' }}">
+                {{ '편집 가능' if link.permission == 'editor' else '보기만' }}
+              </span>
+              {% if link.is_expired %}<span class="ml-1 text-xs text-red-500">만료됨</span>{% endif %}
+            </p>
+            <p class="text-xs text-neutral-400 truncate mt-0.5" x-data="{ copied: false }">
+              <span x-ref="url">{{ request.url_root.rstrip('/') }}{{ url_for('share.view', token=link.token) }}</span>
+              <button type="button" class="ml-1 text-neutral-500 hover:underline"
+                      @click="navigator.clipboard.writeText($refs.url.textContent); copied = true; setTimeout(() => copied = false, 1500)">
+                <span x-show="!copied">복사</span><span x-show="copied" x-cloak>복사됨!</span>
+              </button>
+            </p>
+          </div>
+          <form method="post" action="{{ url_for('drive.delete_share', link_id=link.id) }}" onsubmit="return confirm('이 공유 링크를 삭제할까요? 링크로는 더 이상 접근할 수 없어요.');">
+            <button type="submit" class="btn-secondary px-3 py-1.5 text-xs text-red-600">삭제</button>
+          </form>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endblock %}

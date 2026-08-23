@@ -1,12 +1,73 @@
 {% extends "base.html" %}
-{% block title %}친구 · Ollim{% endblock %}
+{% import "_icons.html" as icons %}
+{% import "_avatar.html" as avatar_macro %}
+{% block title %}팔로우 · Ollim{% endblock %}
+
+{% macro user_row(u, following_ids) %}
+  <div class="flex items-center gap-3 py-2.5">
+    <a href="{{ url_for('users.profile', username=u.username) }}">{{ avatar_macro.render(u, 'avatar w-11 h-11 text-sm shrink-0') }}</a>
+    <a href="{{ url_for('users.profile', username=u.username) }}" class="min-w-0 flex-1">
+      <p class="text-sm font-semibold text-neutral-900 truncate">{{ u.display }}</p>
+      <p class="text-xs text-neutral-400 truncate">@{{ u.username }} · Lv.{{ u.level }}</p>
+    </a>
+    {% if u.id != current_user.id %}
+      {% if u.id in following_ids %}
+        <form method="post" action="{{ url_for('social.unfollow', username=u.username) }}">
+          <button type="submit" class="btn-secondary px-3.5 py-1.5 text-xs">팔로잉</button>
+        </form>
+      {% else %}
+        <form method="post" action="{{ url_for('social.follow', username=u.username) }}">
+          <button type="submit" class="btn-primary px-3.5 py-1.5 text-xs">팔로우</button>
+        </form>
+      {% endif %}
+    {% endif %}
+  </div>
+{% endmacro %}
 
 {% block content %}
-  <div class="bg-white border border-neutral-200 rounded-2xl p-10 text-center">
-    <h1 class="text-lg font-semibold text-neutral-900 mb-1">친구 · 팔로우</h1>
-    <p class="text-sm text-neutral-500 max-w-sm mx-auto">
-      팔로우, 친구 추천, 알림 기능은 다음 단계(Phase 3)에서 열릴 예정이에요.
-      데이터 모델은 이미 준비되어 있어요.
-    </p>
+  <div class="mb-4">
+    <h1 class="text-lg font-semibold text-neutral-900">팔로우</h1>
+    <p class="text-sm text-neutral-400">팔로우하거나, 새로운 사람을 추천받아보세요.</p>
   </div>
+
+  <div class="flex gap-1 mb-4 border-b border-neutral-200 text-sm overflow-x-auto">
+    {% for key, label, count in [
+      ('recommend', '추천', recommendations|length),
+      ('following', '팔로잉', following|length),
+      ('followers', '팔로워', followers|length),
+    ] %}
+      <a href="{{ url_for('social.index', tab=key) }}"
+         class="px-3 py-2 -mb-px border-b-2 whitespace-nowrap {{ 'border-neutral-900 text-neutral-900 font-medium' if tab == key else 'border-transparent text-neutral-400' }}">
+        {{ label }}{% if count %} <span class="text-xs">{{ count }}</span>{% endif %}
+      </a>
+    {% endfor %}
+  </div>
+
+  {% if tab == 'recommend' %}
+    {% if not recommendations %}
+      <p class="text-sm text-neutral-400 text-center py-10">추천할 사람이 아직 없어요.</p>
+    {% else %}
+      <div class="divide-y divide-neutral-100">
+        {% for u in recommendations %}{{ user_row(u, following_ids) }}{% endfor %}
+      </div>
+    {% endif %}
+
+  {% elif tab == 'following' %}
+    {% if not following %}
+      <p class="text-sm text-neutral-400 text-center py-10">아직 아무도 팔로우하지 않았어요.</p>
+    {% else %}
+      <div class="divide-y divide-neutral-100">
+        {% for u in following %}{{ user_row(u, following_ids) }}{% endfor %}
+      </div>
+    {% endif %}
+
+  {% elif tab == 'followers' %}
+    {% if not followers %}
+      <p class="text-sm text-neutral-400 text-center py-10">아직 팔로워가 없어요.</p>
+    {% else %}
+      <div class="divide-y divide-neutral-100">
+        {% for u in followers %}{{ user_row(u, following_ids) }}{% endfor %}
+      </div>
+    {% endif %}
+  {% endif %}
 {% endblock %}

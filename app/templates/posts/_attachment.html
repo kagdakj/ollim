@@ -1,0 +1,39 @@
+{% import "_icons.html" as icons %}
+
+{# 게시물 첨부 파일 1개를 미리보기(이미지/영상/오디오/PDF는 재생·렌더링, 그 외는 다운로드 카드)로 그린다.
+   media_class: 미디어 태그(img/video/audio/iframe)에 붙일 class.
+   dark: 어두운 배경(피드/상세 캐러셀)이면 true, 흰 배경(예: 목록)이면 false. #}
+{% macro render(file, src_url, media_class='w-full h-full object-cover', dark=True) %}
+  {% if file.is_image %}
+    <img src="{{ src_url }}" class="{{ media_class }}" alt="{{ file.original_name }}" draggable="false">
+  {% elif file.is_video %}
+    <video src="{{ src_url }}" class="{{ media_class }}" controls></video>
+  {% elif file.is_audio %}
+    <div class="flex flex-col items-center justify-center gap-3 w-full h-full p-6 {{ 'text-white' if dark else 'text-neutral-700' }}">
+      {{ icons.icon('music_note', size=32) }}
+      <p class="text-sm text-center truncate max-w-full">{{ file.original_name }}</p>
+      <audio src="{{ src_url }}" controls class="w-full max-w-xs"></audio>
+    </div>
+  {% elif file.is_pdf %}
+    <iframe src="{{ src_url }}" class="{{ media_class }} bg-white" style="border:0;"></iframe>
+  {% else %}
+    <a href="{{ src_url }}?download=1" download="{{ file.original_name }}"
+       class="flex flex-col items-center justify-center gap-2 w-full h-full p-6 {{ 'text-white' if dark else 'text-neutral-500' }} hover:opacity-80 transition">
+      {{ icons.icon('description', size=32) }}
+      <span class="text-sm text-center truncate max-w-full">{{ file.original_name }}</span>
+      <span class="text-xs {{ 'text-white/70' if dark else 'text-neutral-400' }} inline-flex items-center gap-1">
+        {{ icons.icon('download', size=14) }} 다운로드 · {{ file.human_size }}
+      </span>
+    </a>
+  {% endif %}
+{% endmacro %}
+
+{# 미디어 아래/위에 늘 보이는 작은 다운로드 버튼 (이미지/영상/오디오/PDF처럼 미리보기가 있는 파일에도
+   "그냥 원본을 받고 싶다"는 요구를 위해 별도로 노출한다). #}
+{% macro download_badge(file, src_url) %}
+  <a href="{{ src_url }}?download=1" download="{{ file.original_name }}"
+     class="absolute bottom-2 right-2 z-10 flex items-center gap-1 rounded-full bg-black/50 px-2.5 py-1 text-xs text-white hover:bg-black/70 transition"
+     title="원본 다운로드" onclick="event.stopPropagation();">
+    {{ icons.icon('download', size=14) }} 다운로드
+  </a>
+{% endmacro %}

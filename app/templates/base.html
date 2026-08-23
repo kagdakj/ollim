@@ -1,4 +1,5 @@
 {% import "_icons.html" as icons %}
+{% import "_avatar.html" as avatar_macro %}
 <!doctype html>
 <html lang="ko" class="h-full">
 <head>
@@ -21,6 +22,12 @@
         <span class="text-xl font-semibold tracking-tight text-neutral-900">Ollim</span>
       </a>
 
+      <!-- PC 레이아웃에서도 모바일과 동일하게 눈에 잘 보이는 "새 게시물" 버튼 (요청: PC엔 빠른 게시물 버튼이 없었음) -->
+      <a href="{{ url_for('posts.new') }}" class="btn-primary flex items-center justify-center gap-1.5 mb-4 py-2.5 text-sm">
+        {{ icons.icon('add', size=18) }}
+        <span>새 게시물</span>
+      </a>
+
       <nav class="flex flex-col gap-0.5 text-[15px]">
         {% set nav_items = [
           ('main.home', 'home', '홈'),
@@ -28,7 +35,6 @@
           ('drive.index', 'cloud', '내 드라이브'),
           ('communities.index', 'public', '커뮤니티'),
           ('social.index', 'group', '친구'),
-          ('chat.index', 'chat_bubble', '메시지'),
           ('achievements.index', 'trophy', '업적'),
         ] %}
         {% for endpoint, icon_name, label in nav_items %}
@@ -39,6 +45,20 @@
           </a>
         {% endfor %}
 
+        {% set unread_msg = chat_unread_count() %}
+        <a href="{{ url_for('chat.index') }}" class="nav-item {{ 'active' if request.endpoint and request.endpoint.startswith('chat.') else '' }}">
+          {{ icons.icon('chat_bubble', size=20) }}
+          <span class="flex-1">메시지</span>
+          {% if unread_msg %}<span class="text-xs font-semibold text-white bg-red-500 rounded-full px-1.5 py-0.5 leading-none">{{ unread_msg }}</span>{% endif %}
+        </a>
+
+        {% set unread = unread_notification_count() %}
+        <a href="{{ url_for('social.notifications') }}" class="nav-item {{ 'active' if request.endpoint == 'social.notifications' else '' }}">
+          {{ icons.icon('notifications', size=20) }}
+          <span class="flex-1">알림</span>
+          {% if unread %}<span class="text-xs font-semibold text-white bg-red-500 rounded-full px-1.5 py-0.5 leading-none">{{ unread }}</span>{% endif %}
+        </a>
+
         <a href="{{ url_for('communities.create') }}" class="nav-item mt-1">
           {{ icons.icon('add', size=20) }}
           <span>커뮤니티 만들기</span>
@@ -48,7 +68,7 @@
       <div class="mt-auto flex flex-col gap-1">
         <a href="{{ url_for('users.profile', username=current_user.username) }}"
            class="flex items-center gap-3 rounded-xl border border-neutral-200 bg-white p-3 transition hover:bg-neutral-50">
-          <span class="avatar h-9 w-9 text-sm">{{ current_user.display[:1]|upper }}</span>
+          {{ avatar_macro.render(current_user, 'avatar h-9 w-9 text-sm') }}
           <span class="flex flex-col leading-tight min-w-0">
             <span class="font-medium text-neutral-900 truncate">{{ current_user.display }}</span>
             <span class="text-xs text-neutral-500">Lv.{{ current_user.level }} · {{ current_user.points }}p</span>
@@ -61,9 +81,16 @@
     <div class="flex-1 min-w-0 pb-20 md:pb-0">
       <header class="md:hidden sticky top-0 z-20 flex items-center justify-between border-b border-neutral-200 bg-white/95 px-4 py-3 backdrop-blur">
         <a href="{{ url_for('main.home') }}" class="text-lg font-semibold tracking-tight text-neutral-900">Ollim</a>
-        <a href="{{ url_for('users.profile', username=current_user.username) }}" class="avatar h-8 w-8 text-xs">
-          {{ current_user.display[:1]|upper }}
-        </a>
+        <div class="flex items-center gap-3">
+          <a href="{{ url_for('social.notifications') }}" class="relative text-neutral-500">
+            {{ icons.icon('notifications', size=22) }}
+            {% set unread = unread_notification_count() %}
+            {% if unread %}<span class="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-red-500"></span>{% endif %}
+          </a>
+          <a href="{{ url_for('users.profile', username=current_user.username) }}">
+            {{ avatar_macro.render(current_user, 'avatar h-8 w-8 text-xs') }}
+          </a>
+        </div>
       </header>
 
       {% include "_flash.html" %}
@@ -76,48 +103,102 @@
     </div>
   </div>
 
-  <!-- 댓글창(하단 시트): 홈/커뮤니티 피드에서 새로고침 없이 댓글을 보고 달 수 있도록 하는 전역 모달 -->
-  <div x-data="commentSheet()" x-show="open" x-cloak
-       x-init="window.Ollim.openCommentSheet = (postId) => openFor(postId)"
-       @keydown.escape.window="close()"
-       class="fixed inset-0 z-50 flex items-end justify-center sm:items-center" style="display:none">
-    <div class="absolute inset-0 bg-black/40" @click="close()"></div>
-    <div class="relative w-full sm:max-w-lg sm:rounded-2xl rounded-t-2xl bg-white shadow-lg flex flex-col"
-         style="max-height: 80vh;">
-      <div class="flex items-center justify-between border-b border-neutral-100 px-4 py-3">
-        <span class="text-sm font-semibold text-neutral-900">댓글</span>
-        <button type="button" @click="close()" class="text-neutral-400 hover:text-neutral-700">{{ icons.icon('close', size=20) }}</button>
-      </div>
-      <div class="flex-1 overflow-y-auto px-4 py-3 space-y-3" x-ref="list">
-        <template x-if="loading">
-          <p class="text-sm text-neutral-400">불러오는 중...</p>
-        </template>
-        <template x-if="!loading && comments.length === 0">
-          <p class="text-sm text-neutral-400">아직 댓글이 없어요. 첫 댓글을 남겨보세요!</p>
-        </template>
-        <template x-for="c in comments" :key="c.id">
-          <div class="flex gap-2.5">
-            <div class="avatar h-7 w-7 text-xs shrink-0" x-text="c.author_initial"></div>
-            <div class="min-w-0">
-              <span class="text-sm font-semibold" x-text="c.author_display"></span>
-              <span class="ml-1 text-sm text-neutral-700" x-text="c.content"></span>
-              <div class="text-[11px] text-neutral-400" x-text="c.created_at"></div>
-            </div>
+  <!-- 댓글창(하단 시트): 홈/커뮤니티 피드에서 새로고침 없이 댓글을 보고 달 수 있도록 하는 전역 모달.
+       x-if(템플릿)를 써서 open이 true가 아니면 이 노드 자체가 DOM에 존재하지 않도록 한다.
+       (x-show+CSS로 숨기는 방식은 스타일 로드 순서에 따라 잠깐이라도 보일 수 있어서 더 안전한 쪽을 택함) -->
+  <div x-data="commentSheet()" x-init="window.Ollim.openCommentSheet = (postId) => openFor(postId)"
+       @keydown.escape.window="close()">
+    <template x-if="open">
+      <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+        <div class="absolute inset-0 bg-black/40" @click="close()"></div>
+        <div class="relative w-full sm:max-w-lg sm:rounded-2xl rounded-t-2xl bg-white shadow-lg flex flex-col"
+             style="max-height: 80vh;">
+          <div class="flex items-center justify-between border-b border-neutral-100 px-4 py-3">
+            <span class="text-sm font-semibold text-neutral-900">댓글</span>
+            <button type="button" @click="close()" class="text-neutral-400 hover:text-neutral-700">{{ icons.icon('close', size=20) }}</button>
           </div>
-        </template>
+          <div class="flex-1 overflow-y-auto px-4 py-3 space-y-3" x-ref="list">
+            <template x-if="loading">
+              <p class="text-sm text-neutral-400">불러오는 중...</p>
+            </template>
+            <template x-if="!loading && comments.length === 0">
+              <p class="text-sm text-neutral-400">아직 댓글이 없어요. 첫 댓글을 남겨보세요!</p>
+            </template>
+            <template x-for="c in comments" :key="c.id">
+              <div class="flex gap-2.5">
+                <template x-if="c.author_profile_video_url">
+                  <video :src="c.author_profile_video_url" class="avatar h-7 w-7 text-xs shrink-0 object-cover" autoplay muted loop playsinline></video>
+                </template>
+                <template x-if="!c.author_profile_video_url && c.author_avatar_url">
+                  <img :src="c.author_avatar_url" class="avatar h-7 w-7 text-xs shrink-0 object-cover" :alt="c.author_display">
+                </template>
+                <template x-if="!c.author_profile_video_url && !c.author_avatar_url">
+                  <div class="avatar h-7 w-7 text-xs shrink-0" x-text="c.author_initial"></div>
+                </template>
+                <div class="min-w-0">
+                  <span class="text-sm font-semibold" x-text="c.author_display"></span>
+                  <span class="ml-1 text-sm text-neutral-700" x-text="c.content"></span>
+                  <div class="text-[11px] text-neutral-400" x-text="c.created_at"></div>
+                </div>
+              </div>
+            </template>
+          </div>
+          <form class="flex gap-2 border-t border-neutral-100 px-4 py-3" @submit.prevent="submit()">
+            <input type="text" x-model="draft" placeholder="댓글 달기..." required
+                   class="flex-1 rounded-lg border border-neutral-200 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200">
+            <button type="submit" class="btn-primary px-4 py-2 text-sm" :disabled="!draft.trim()">게시</button>
+          </form>
+        </div>
       </div>
-      <form class="flex gap-2 border-t border-neutral-100 px-4 py-3" @submit.prevent="submit()">
-        <input type="text" x-model="draft" placeholder="댓글 달기..." required
-               class="flex-1 rounded-lg border border-neutral-200 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200">
-        <button type="submit" class="btn-primary px-4 py-2 text-sm" :disabled="!draft.trim()">게시</button>
-      </form>
-    </div>
+    </template>
+  </div>
+
+  <!-- 보내기(리포스트) 시트: 인스타 리포스트처럼, 게시물을 내 프로필이나 내가 속한 다른 커뮤니티로
+       작은 미리보기와 함께 다시 올린다. -->
+  <div x-data="repostSheet()" x-init="window.Ollim.openRepostSheet = (postId) => openFor(postId)"
+       @keydown.escape.window="close()">
+    <template x-if="open">
+      <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+        <div class="absolute inset-0 bg-black/40" @click="close()"></div>
+        <div class="relative w-full sm:max-w-sm sm:rounded-2xl rounded-t-2xl bg-white shadow-lg flex flex-col"
+             style="max-height: 80vh;">
+          <div class="flex items-center justify-between border-b border-neutral-100 px-4 py-3">
+            <span class="text-sm font-semibold text-neutral-900">보내기</span>
+            <button type="button" @click="close()" class="text-neutral-400 hover:text-neutral-700">{{ icons.icon('close', size=20) }}</button>
+          </div>
+          <div class="flex-1 overflow-y-auto px-4 py-3">
+            <label class="mb-2 block text-xs font-medium text-neutral-500">어디로 보낼까요?</label>
+            <div class="space-y-1.5 mb-3">
+              <label class="flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm cursor-pointer"
+                     :class="target === '' ? 'border-neutral-900' : 'border-neutral-200'">
+                <input type="radio" name="repost-target" value="" x-model="target" class="accent-neutral-900">
+                내 프로필로 리포스트
+              </label>
+              {% for c in my_repost_communities() %}
+                <label class="flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-sm cursor-pointer"
+                       :class="target === '{{ c.id }}' ? 'border-neutral-900' : 'border-neutral-200'">
+                  <input type="radio" name="repost-target" value="{{ c.id }}" x-model="target" class="accent-neutral-900">
+                  {{ c.name }} 커뮤니티로 보내기
+                </label>
+              {% endfor %}
+            </div>
+            <textarea x-model="caption" rows="2" placeholder="보내는 글에 한마디 남겨보세요 (선택)"
+                      class="w-full rounded-lg border border-neutral-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200"></textarea>
+          </div>
+          <div class="border-t border-neutral-100 px-4 py-3">
+            <button type="button" @click="submit()" :disabled="sending"
+                    class="btn-primary w-full py-2.5 text-sm" x-text="sending ? '보내는 중...' : '보내기'"></button>
+          </div>
+        </div>
+      </div>
+    </template>
   </div>
 
   <nav class="md:hidden fixed inset-x-0 bottom-0 z-30 flex items-center justify-between border-t border-neutral-200 bg-white/95 px-2 py-2 backdrop-blur"
        style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom));">
     {% set mobile_items = [
       ('main.home', 'home'),
+      ('drive.index', 'cloud'),
       ('communities.index', 'public'),
     ] %}
     {% for endpoint, icon_name in mobile_items %}
@@ -134,6 +215,17 @@
   <script>
     // ---- 좋아요 / 댓글창을 새로고침 없이 처리하기 위한 공용 헬퍼 ----
     window.Ollim = window.Ollim || {};
+    // 페이지가 막 로드된 시점: 모바일 브라우저의 "고스트 클릭"(직전 페이지에서 탭한 좌표에
+    // 새 페이지가 그려진 뒤 대략 300ms 후 같은 좌표로 재발생하는 click 이벤트)이 하필 그 자리에
+    // 있던 댓글 버튼을 눌러, 페이지 로드 직후 댓글창이 저절로 열리는 문제를 막기 위한 가드.
+    Ollim._loadedAt = Date.now();
+
+    // url_for()가 URL_PREFIX(예: /ollim)를 포함한 경로를 만들므로, 하위 URL 배포에서도
+    // AJAX 요청이 도메인 루트(/posts/...)로 빠지지 않는다.
+    const postDetailBaseUrl = {{ url_for('posts.detail', post_id=0)|tojson }}.slice(0, -1);
+    Ollim.postUrl = function (postId, suffix = "") {
+      return `${postDetailBaseUrl}${postId}${suffix}`;
+    };
 
     function csrfHeaders(extra) {
       return Object.assign({ "X-Requested-With": "fetch" }, extra || {});
@@ -141,7 +233,7 @@
 
     // 좋아요 버튼(탭) : 좋아요/취소 토글. btn 안의 [data-role=count] 텍스트와 아이콘 filled 상태를 갱신한다.
     Ollim.toggleLike = function (btn, postId) {
-      fetch(`/posts/${postId}/like`, { method: "POST", headers: csrfHeaders() })
+      fetch(Ollim.postUrl(postId, "/like"), { method: "POST", headers: csrfHeaders() })
         .then((r) => r.json())
         .then((data) => Ollim._applyLikeState(postId, data.liked, data.like_count))
         .catch(() => {});
@@ -149,7 +241,7 @@
 
     // 더블탭 좋아요(인스타 스타일) : 이미 좋아요 상태면 그대로 두고, 아니면 좋아요만 누른다. 하트 애니메이션도 띄운다.
     Ollim.doubleTapLike = function (mediaEl, postId) {
-      fetch(`/posts/${postId}/like?mode=force`, { method: "POST", headers: csrfHeaders() })
+      fetch(Ollim.postUrl(postId, "/like?mode=force"), { method: "POST", headers: csrfHeaders() })
         .then((r) => r.json())
         .then((data) => {
           Ollim._applyLikeState(postId, data.liked, data.like_count);
@@ -180,6 +272,24 @@
       window.setTimeout(() => heart.remove(), 800);
     };
 
+    Ollim.commentAvatar = function (comment) {
+      const avatar = document.createElement(comment.author_profile_video_url ? "video" : comment.author_avatar_url ? "img" : "div");
+      avatar.className = "avatar h-7 w-7 text-xs object-cover";
+      if (comment.author_profile_video_url) {
+        avatar.src = comment.author_profile_video_url;
+        avatar.autoplay = true;
+        avatar.muted = true;
+        avatar.loop = true;
+        avatar.playsInline = true;
+      } else if (comment.author_avatar_url) {
+        avatar.src = comment.author_avatar_url;
+        avatar.alt = comment.author_display;
+      } else {
+        avatar.textContent = comment.author_initial;
+      }
+      return avatar;
+    };
+
     // 이미지 위 더블탭 감지 (모바일 터치 + 데스크톱 더블클릭 공용)
     Ollim.bindDoubleTap = function (el, postId) {
       let lastTap = 0;
@@ -202,7 +312,7 @@
       if (!content) return false;
       const body = new FormData();
       body.append("content", content);
-      fetch(`/posts/${postId}/comment`, { method: "POST", headers: csrfHeaders(), body })
+      fetch(Ollim.postUrl(postId, "/comment"), { method: "POST", headers: csrfHeaders(), body })
         .then((r) => r.json())
         .then((data) => {
           if (!data.ok) return;
@@ -213,9 +323,7 @@
             const row = document.createElement("div");
             row.className = "flex gap-2.5";
 
-            const avatar = document.createElement("div");
-            avatar.className = "avatar h-7 w-7 text-xs";
-            avatar.textContent = data.comment.author_initial;
+            const avatar = Ollim.commentAvatar(data.comment);
 
             const body2 = document.createElement("div");
             const author = document.createElement("span");
@@ -256,11 +364,14 @@
         comments: [],
         draft: "",
         openFor(postId) {
+          // 로드된 지 얼마 안 된 시점(고스트/합성 클릭 구간)에 들어온 호출은 무시한다.
+          // 실제 사용자가 손으로 누른 클릭이라면 이 시간보다 늦게 들어올 수밖에 없다.
+          if (Date.now() - (window.Ollim._loadedAt || 0) < 700) return;
           this.postId = postId;
           this.open = true;
           this.loading = true;
           this.comments = [];
-          fetch(`/posts/${postId}/comments`, { headers: csrfHeaders() })
+          fetch(Ollim.postUrl(postId, "/comments"), { headers: csrfHeaders() })
             .then((r) => r.json())
             .then((data) => {
               this.comments = data.comments || [];
@@ -282,7 +393,7 @@
           if (!content || !this.postId) return;
           const body = new FormData();
           body.append("content", content);
-          fetch(`/posts/${this.postId}/comment`, { method: "POST", headers: csrfHeaders(), body })
+          fetch(Ollim.postUrl(this.postId, "/comment"), { method: "POST", headers: csrfHeaders(), body })
             .then((r) => r.json())
             .then((data) => {
               if (data.ok) {
@@ -297,6 +408,46 @@
               }
             })
             .catch(() => {});
+        },
+      };
+    }
+
+    // ---- 보내기(리포스트) 시트 Alpine 컴포넌트 ----
+    function repostSheet() {
+      return {
+        open: false,
+        sending: false,
+        postId: null,
+        target: "",
+        caption: "",
+        openFor(postId) {
+          if (Date.now() - (window.Ollim._loadedAt || 0) < 700) return;
+          this.postId = postId;
+          this.target = "";
+          this.caption = "";
+          this.open = true;
+        },
+        close() {
+          this.open = false;
+        },
+        submit() {
+          if (!this.postId || this.sending) return;
+          this.sending = true;
+          const body = new FormData();
+          if (this.target) body.append("target_community_id", this.target);
+          if (this.caption.trim()) body.append("caption", this.caption.trim());
+          fetch(Ollim.postUrl(this.postId, "/repost"), { method: "POST", headers: csrfHeaders(), body })
+            .then((r) => r.json())
+            .then((data) => {
+              this.sending = false;
+              if (data.ok) {
+                this.open = false;
+                if (data.redirect_url) window.location.href = data.redirect_url;
+              }
+            })
+            .catch(() => {
+              this.sending = false;
+            });
         },
       };
     }

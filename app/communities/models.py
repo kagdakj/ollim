@@ -21,6 +21,9 @@ class Community(db.Model):
     icon_file_id = db.Column(db.Integer, db.ForeignKey("files.id"), nullable=True)
     banner_file_id = db.Column(db.Integer, db.ForeignKey("files.id"), nullable=True)
 
+    # "open": 누구나 가입 버튼으로 즉시 가입. "approval": 가입 요청을 보내고 관리자가 승인해야 멤버가 된다.
+    join_policy = db.Column(db.String(20), default="open", nullable=False)
+
     owner_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -29,6 +32,11 @@ class Community(db.Model):
     folders = db.relationship(
         "CommunityFolder", backref="community", cascade="all, delete-orphan", lazy="dynamic"
     )
+    badges = db.relationship(
+        "CommunityBadge", backref="community", cascade="all, delete-orphan", lazy="dynamic"
+    )
+    icon_file = db.relationship("File", foreign_keys=[icon_file_id])
+    banner_file = db.relationship("File", foreign_keys=[banner_file_id])
 
     @property
     def member_count(self) -> int:
@@ -63,6 +71,51 @@ class CommunityMember(db.Model):
 
     user = db.relationship("User")
     role = db.relationship("CommunityRole")
+    earned_badges = db.relationship(
+        "CommunityBadge", secondary="community_member_badges", backref="holders", lazy="dynamic"
+    )
+
+
+class CommunityJoinRequest(db.Model):
+    """join_policy == "approval" 인 커뮤니티에 보낸 가입 요청."""
+
+    __tablename__ = "community_join_requests"
+
+    id = db.Column(db.Integer, primary_key=True)
+    community_id = db.Column(db.Integer, db.ForeignKey("communities.id"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    status = db.Column(db.String(20), default="pending", nullable=False)  # pending / approved / rejected
+    message = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    __table_args__ = (db.UniqueConstraint("community_id", "user_id", name="uq_community_join_request"),)
+
+    user = db.relationship("User")
+
+
+community_member_badges = db.Table(
+    "community_member_badges",
+    db.Column("member_id", db.Integer, db.ForeignKey("community_members.id"), primary_key=True),
+    db.Column("badge_id", db.Integer, db.ForeignKey("community_badges.id"), primary_key=True),
+    db.Column("awarded_at", db.DateTime, default=datetime.utcnow),
+)
+
+
+class CommunityBadge(db.Model):
+    """커뮤니티 전용 뱃지(굿즈). emoji 또는 커뮤니티 내 파일(icon_file_id)로 표현한다."""
+
+    __tablename__ = "community_badges"
+
+    id = db.Column(db.Integer, primary_key=True)
+    community_id = db.Column(db.Integer, db.ForeignKey("communities.id"), nullable=False, index=True)
+    name = db.Column(db.String(50), nullable=False)
+    emoji = db.Column(db.String(10), default="🏅")
+    icon_file_id = db.Column(db.Integer, db.ForeignKey("files.id"), nullable=True)
+    color = db.Column(db.String(20), default="#f59e0b")
+    description = db.Column(db.String(200))
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    icon_file = db.relationship("File", foreign_keys=[icon_file_id])
 
 
 class CommunityFolder(db.Model):
@@ -78,3 +131,31 @@ class CommunityFolder(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     children = db.relationship("CommunityFolder", backref=db.backref("parent", remote_side=[id]))
+
+
+def member_has_permission(user_id, community_id, permission: str) -> bool:
+    """user_id 가 community_id 에서 permission(예: "post.delete")을 가지고 있는지.
+
+    role.permissions 는 JSON 문자열 배열이고, "*" 는 모든 권한(Owner 기본 등급)을 의미한다.
+    커뮤니티 소유자(owner_id)는 등급이 어떻든 항상 전체 권한을 갖는다.
+    """
+    import json
+
+    from app.users.models import User
+
+    user = User.query.get(user_id)
+    if user and user.is_site_admin:
+        return True
+
+    community = Community.query.get(community_id)
+    if community and community.owner_id == user_id:
+        return True
+
+    member = CommunityMember.query.filter_by(community_id=community_id, user_id=user_id).first()
+    if not member or not member.role:
+        return False
+    try:
+        perms = json.loads(member.role.permissions or "[]")
+    except (TypeError, ValueError):
+        perms = []
+    return "*" in perms or permission in perms

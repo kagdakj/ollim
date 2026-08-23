@@ -1,10 +1,11 @@
 {% import "_icons.html" as icons %}
+{% import "_avatar.html" as avatar_macro %}
+{% import "posts/_attachment.html" as attachment %}
+{% import "posts/_repost_preview.html" as repost_preview %}
 {# 필요한 컨텍스트: post, liked_ids(set) #}
 <article class="soft-card overflow-hidden rounded-2xl p-3 sm:p-4" data-post-id="{{ post.id }}">
   <div class="flex items-center gap-3 px-1 pb-3">
-    <a href="{{ url_for('users.profile', username=post.author.username) }}" class="avatar h-9 w-9 text-sm">
-      {{ post.author.display[:1]|upper }}
-    </a>
+    <a href="{{ url_for('users.profile', username=post.author.username) }}">{{ avatar_macro.render(post.author, 'avatar h-9 w-9 text-sm') }}</a>
     <div class="min-w-0 flex-1">
       <div class="flex items-center gap-1.5 text-sm">
         <a href="{{ url_for('users.profile', username=post.author.username) }}" class="font-medium text-neutral-900 hover:underline">
@@ -19,6 +20,11 @@
       </div>
       <div class="text-xs text-neutral-400">Lv.{{ post.author.level }} · {{ post.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
     </div>
+    {% if can_delete_post(post) %}
+      <form method="post" action="{{ url_for('posts.delete', post_id=post.id) }}" onsubmit="return confirm('이 게시물을 삭제할까요?');">
+        <button type="submit" class="text-neutral-300 hover:text-red-500 transition p-1" title="삭제">{{ icons.icon('close', size=18) }}</button>
+      </form>
+    {% endif %}
   </div>
 
   {% if post.attachments %}
@@ -26,13 +32,10 @@
          {% if post.attachments|length > 1 %}x-data="carouselDots({{ post.attachments|length }})"{% endif %}>
       <div class="carousel-track flex overflow-x-auto no-scrollbar" {% if post.attachments|length > 1 %}@scroll="onScroll($event)"{% endif %}>
         {% for att in post.attachments %}
-          <div class="carousel-item flex aspect-[1.15] w-full shrink-0 items-center justify-center bg-neutral-900">
-            {% if att.file.is_image %}
-              <img src="{{ url_for('posts.serve_file', file_id=att.file.id) }}" class="h-full w-full object-cover" alt="{{ att.caption or post.title or '' }}" draggable="false">
-            {% elif att.file.is_video %}
-              <video src="{{ url_for('posts.serve_file', file_id=att.file.id) }}" class="h-full w-full object-cover" controls></video>
-            {% else %}
-              <div class="flex items-center gap-2 p-6 text-center text-sm text-white">{{ icons.icon('description', size=18) }} {{ att.file.original_name }}</div>
+          <div class="carousel-item relative flex aspect-[1.15] w-full shrink-0 items-center justify-center bg-neutral-900">
+            {{ attachment.render(att.file, url_for('posts.serve_file', file_id=att.file.id), 'h-full w-full object-contain') }}
+            {% if att.file.is_image or att.file.is_video %}
+              {{ attachment.download_badge(att.file, url_for('posts.serve_file', file_id=att.file.id)) }}
             {% endif %}
           </div>
         {% endfor %}
@@ -48,7 +51,17 @@
   {% endif %}
 
   <div class="px-1 pt-4">
-    <div class="flex items-center gap-4">
+    {% if post.title %}
+      <a href="{{ url_for('posts.detail', post_id=post.id) }}" class="block text-base font-semibold text-neutral-900 hover:underline">{{ post.title }}</a>
+    {% endif %}
+    {% if post.content %}
+      <div class="{{ 'mt-2' if post.title else '' }} prose-post text-sm leading-6 text-neutral-600">{{ post.content|markdown }}</div>
+    {% endif %}
+    {% if post.repost_of_id %}
+      {{ repost_preview.render(post.repost_of) }}
+    {% endif %}
+
+    <div class="{{ 'mt-3' if (post.title or post.content or post.repost_of_id) else '' }} flex items-center gap-4">
       <button type="button" data-like-btn onclick="Ollim.toggleLike(this, {{ post.id }})"
               class="flex items-center {{ 'text-red-500' if post.id in liked_ids else 'text-neutral-400' }} hover:text-red-500 transition">
         {{ icons.icon('favorite', size=24, filled=(post.id in liked_ids)) }}
@@ -56,19 +69,15 @@
       <button type="button" onclick="Ollim.openCommentSheet({{ post.id }})" class="text-neutral-400 transition hover:text-neutral-700">
         {{ icons.icon('chat_bubble', size=24) }}
       </button>
+      <button type="button" onclick="Ollim.openRepostSheet({{ post.id }})" class="text-neutral-400 transition hover:text-neutral-700" title="보내기">
+        {{ icons.icon('send', size=23) }}
+      </button>
       <span class="ml-auto inline-flex items-center gap-1 text-xs font-medium text-neutral-400">{{ icons.icon('visibility', size=15) }} {{ post.view_count }}</span>
     </div>
 
     <div class="mt-3 text-sm text-neutral-600">
       <span class="font-semibold text-neutral-900" data-like-count>{{ post.like_count }}</span>명 좋아요
     </div>
-
-    {% if post.title %}
-      <a href="{{ url_for('posts.detail', post_id=post.id) }}" class="mt-2 block text-base font-semibold text-neutral-900 hover:underline">{{ post.title }}</a>
-    {% endif %}
-    {% if post.content %}
-      <p class="mt-2 whitespace-pre-line text-sm leading-6 text-neutral-600">{{ post.content }}</p>
-    {% endif %}
 
     <button type="button" onclick="Ollim.openCommentSheet({{ post.id }})"
             class="mt-3 block text-sm font-medium text-neutral-500 hover:text-neutral-900">

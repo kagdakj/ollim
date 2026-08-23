@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% import "_avatar.html" as avatar_macro %}
+{% block title %}알림 · Ollim{% endblock %}
+
+{% block content %}
+  <h1 class="text-lg font-semibold text-neutral-900 mb-4">알림</h1>
+
+  {% if not notifications %}
+    <p class="text-sm text-neutral-400 text-center py-16">아직 알림이 없어요.</p>
+  {% else %}
+    <div class="divide-y divide-neutral-100">
+      {% for n in notifications %}
+        <div class="flex items-center gap-3 py-3 {{ '' if n.is_read else 'bg-neutral-50' }}">
+          {% if n.actor %}
+            {{ avatar_macro.render(n.actor, 'avatar w-9 h-9 text-xs shrink-0') }}
+          {% else %}
+            <span class="avatar w-9 h-9 text-xs shrink-0">{{ icons.icon('trophy', size=16) }}</span>
+          {% endif %}
+          <div class="min-w-0 flex-1 text-sm text-neutral-700">
+            {% if n.type == 'follow' %}
+              <a href="{{ url_for('users.profile', username=n.actor.username) }}" class="font-semibold text-neutral-900">{{ n.actor.display }}</a>
+              님이 나를 팔로우하기 시작했어요.
+            {% elif n.type == 'like' %}
+              <a href="{{ url_for('users.profile', username=n.actor.username) }}" class="font-semibold text-neutral-900">{{ n.actor.display }}</a>
+              님이 내 게시물을 좋아합니다.
+              {% if n.post_id %}<a href="{{ url_for('posts.detail', post_id=n.post_id) }}" class="text-neutral-400 hover:underline">보기</a>{% endif %}
+            {% elif n.type == 'comment' %}
+              <a href="{{ url_for('users.profile', username=n.actor.username) }}" class="font-semibold text-neutral-900">{{ n.actor.display }}</a>
+              님이 내 게시물에 댓글을 남겼어요.
+              {% if n.post_id %}<a href="{{ url_for('posts.detail', post_id=n.post_id) }}" class="text-neutral-400 hover:underline">보기</a>{% endif %}
+            {% elif n.type == 'achievement' %}
+              새로운 업적을 달성했어요! <a href="{{ url_for('achievements.index') }}" class="text-neutral-400 hover:underline">확인</a>
+            {% else %}
+              새 알림이 있어요.
+            {% endif %}
+            <div class="text-[11px] text-neutral-400 mt-0.5">{{ n.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endblock %}

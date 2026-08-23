@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ko" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ file.original_name }} · Ollim 공유</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="h-full bg-neutral-50 text-neutral-900 antialiased">
+  {% import "_icons.html" as icons %}
+  {% import "posts/_attachment.html" as attachment %}
+
+  <div class="max-w-lg mx-auto px-4 py-10">
+    <div class="text-center mb-6">
+      <p class="text-xs text-neutral-400 tracking-wide">Ollim 공유 파일</p>
+      <h1 class="text-lg font-semibold mt-1 break-all">{{ file.original_name }}</h1>
+      <p class="text-xs text-neutral-400 mt-1">{{ file.human_size }}</p>
+    </div>
+
+    <div class="relative rounded-2xl overflow-hidden bg-neutral-900 aspect-square">
+      {{ attachment.render(file, url_for('share.serve_shared_file', token=link.token, file_id=file.id), media_class='w-full h-full object-contain', dark=True) }}
+    </div>
+
+    <a href="{{ url_for('share.serve_shared_file', token=link.token, file_id=file.id, download=1) }}"
+       class="mt-5 flex items-center justify-center gap-2 w-full rounded-xl bg-neutral-900 text-white py-3 text-sm font-medium hover:bg-neutral-800 transition">
+      {{ icons.icon('download', size=18) }} 원본 다운로드
+    </a>
+
+    <p class="text-center text-xs text-neutral-400 mt-6">Ollim 을 통해 공유된 파일입니다.</p>
+  </div>
+</body>
+</html>

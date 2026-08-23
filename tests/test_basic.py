@@ -2,7 +2,11 @@ import pytest
 
 from app import create_app
 from app.extensions import db
-from config import TestConfig
+from config import BASE_DIR, TestConfig, database_url
+
+
+def test_relative_sqlite_url_is_resolved_from_project_directory():
+    assert database_url("sqlite:///instance/ollim.db") == f"sqlite:///{BASE_DIR / 'instance' / 'ollim.db'}"
 
 
 @pytest.fixture()
@@ -66,3 +70,19 @@ def test_register_rejects_short_password(client):
 def test_drive_index_requires_login(client):
     resp = client.get("/drive/")
     assert resp.status_code in (302, 308)
+
+
+def test_app_can_be_mounted_under_a_url_prefix():
+    class PrefixedTestConfig(TestConfig):
+        URL_PREFIX = "/ollim"
+        APPLICATION_ROOT = URL_PREFIX
+        SESSION_COOKIE_PATH = URL_PREFIX
+
+    app = create_app(PrefixedTestConfig)
+    client = app.test_client()
+
+    resp = client.get("/ollim/")
+    assert resp.status_code == 302
+    assert resp.headers["Location"].endswith("/ollim/auth/login")
+
+    assert client.get("/").status_code == 404

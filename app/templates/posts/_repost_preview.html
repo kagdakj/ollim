@@ -1,0 +1,29 @@
+{% import "_icons.html" as icons %}
+
+{# 리포스트된 게시물 안에 작게 끼워 넣는 원본 게시물 미리보기 카드. #}
+{% macro render(original) %}
+  {% if original and not original.is_deleted %}
+    <a href="{{ url_for('posts.detail', post_id=original.id) }}"
+       class="mt-2 flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-2.5 hover:bg-neutral-100 transition">
+      <div class="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-neutral-200 flex items-center justify-center text-neutral-400">
+        {% if original.cover and original.cover.is_image %}
+          <img src="{{ url_for('posts.serve_file', file_id=original.cover.id) }}" class="h-full w-full object-cover" alt="">
+        {% elif original.cover %}
+          {{ icons.icon('description', size=20) }}
+        {% else %}
+          {{ icons.icon('image', size=20) }}
+        {% endif %}
+      </div>
+      <div class="min-w-0 flex-1">
+        <div class="text-xs text-neutral-500 truncate">{{ original.author.display }}</div>
+        <div class="text-sm font-medium text-neutral-900 truncate">
+          {{ original.title or (original.content[:60] if original.content else '게시물') }}
+        </div>
+      </div>
+    </a>
+  {% else %}
+    <div class="mt-2 rounded-xl border border-dashed border-neutral-200 bg-neutral-50 p-3 text-xs text-neutral-400">
+      삭제된 게시물이에요.
+    </div>
+  {% endif %}
+{% endmacro %}

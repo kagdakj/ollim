@@ -3,15 +3,28 @@ import os
 from flask import Flask, render_template
 
 from app.extensions import db, login_manager, migrate
-from config import Config
+from app.middleware import PrefixMiddleware
+from config import Config, sqlite_database_path
 
 
 def create_app(config_class=Config):
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_object(config_class)
 
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(
+        PrefixMiddleware(app.wsgi_app, app.config["URL_PREFIX"]),
+        x_for=1,
+        x_proto=1,
+        x_host=1,
+        x_prefix=1,
+    )
+
     os.makedirs(app.instance_path, exist_ok=True)
     os.makedirs(app.config["STORAGE_ROOT"], exist_ok=True)
+    database_path = sqlite_database_path(app.config["SQLALCHEMY_DATABASE_URI"])
+    if database_path:
+        database_path.parent.mkdir(parents=True, exist_ok=True)
 
     # --- 확장 초기화 ---
     db.init_app(app)
@@ -39,7 +52,7 @@ def create_app(config_class=Config):
     from app.auth.routes import auth_bp
     from app.chat.routes import chat_bp
     from app.communities.routes import communities_bp
-    from app.drive.routes import drive_bp
+    from app.drive.routes import drive_bp, share_bp
     from app.main.routes import main_bp
     from app.posts.routes import posts_bp
     from app.social.routes import social_bp
@@ -49,11 +62,17 @@ def create_app(config_class=Config):
     app.register_blueprint(auth_bp, url_prefix="/auth")
     app.register_blueprint(users_bp, url_prefix="/u")
     app.register_blueprint(drive_bp, url_prefix="/drive")
+    app.register_blueprint(share_bp, url_prefix="/s")
     app.register_blueprint(communities_bp, url_prefix="/c")
     app.register_blueprint(posts_bp, url_prefix="/posts")
     app.register_blueprint(social_bp, url_prefix="/social")
     app.register_blueprint(achievements_bp, url_prefix="/achievements")
     app.register_blueprint(chat_bp, url_prefix="/messages")
+
+    # --- 템플릿 필터 ---
+    from app.utils.markdown import render_markdown
+
+    app.jinja_env.filters["markdown"] = render_markdown
 
     # --- 에러 핸들러 ---
     @app.errorhandler(404)
@@ -67,7 +86,53 @@ def create_app(config_class=Config):
     # --- 템플릿 전역 값 ---
     @app.context_processor
     def inject_globals():
-        return {"app_name": "Ollim"}
+        from flask_login import current_user
+
+        from app.communities.models import member_has_permission
+
+        def can_delete_post(post):
+            if not current_user.is_authenticated:
+                return False
+            if post.author_id == current_user.id:
+                return True
+            if post.community_id:
+                return member_has_permission(current_user.id, post.community_id, "post.delete")
+            return False
+
+        def unread_notification_count():
+            if not current_user.is_authenticated:
+                return 0
+            from app.social.models import Notification
+
+            return Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
+
+        def chat_unread_count():
+            if not current_user.is_authenticated:
+                return 0
+            from app.chat import services as chat_services
+
+            return chat_services.total_unread_count(current_user.id)
+
+        def my_repost_communities():
+            """게시물 "보내기" 모달에서 고를 수 있는, 내가 속한 커뮤니티 목록."""
+            if not current_user.is_authenticated:
+                return []
+            from app.communities.models import Community, CommunityMember
+
+            return (
+                Community.query.join(CommunityMember, CommunityMember.community_id == Community.id)
+                .filter(CommunityMember.user_id == current_user.id)
+                .order_by(Community.name)
+                .all()
+            )
+
+        return {
+            "app_name": "Ollim",
+            "can_delete_post": can_delete_post,
+            "unread_notification_count": unread_notification_count,
+            "chat_unread_count": chat_unread_count,
+            "my_repost_communities": my_repost_communities,
+        }
 
     # --- CLI 명령 (flask seed-db) ---
     from app.cli import register_cli

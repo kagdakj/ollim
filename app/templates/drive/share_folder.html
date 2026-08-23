@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ko" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ link.folder_path or '공유 폴더' }} · Ollim 공유</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="h-full bg-neutral-50 text-neutral-900 antialiased">
+  {% import "_icons.html" as icons %}
+
+  <div class="max-w-2xl mx-auto px-4 py-8">
+    <div class="mb-6">
+      <p class="text-xs text-neutral-400 tracking-wide">Ollim 공유 폴더 · {{ link.owner.display }}</p>
+      <h1 class="text-lg font-semibold mt-1">{{ link.folder_path or '내 드라이브 (루트)' }}</h1>
+      <p class="text-xs mt-1">
+        {% if link.permission == 'editor' %}
+          <span class="text-amber-600 font-medium">누구나 파일을 올리거나 지울 수 있는 공동 편집 링크예요.</span>
+        {% else %}
+          <span class="text-neutral-400">보기/다운로드만 가능한 링크예요.</span>
+        {% endif %}
+      </p>
+    </div>
+
+    {% if link.permission == 'editor' %}
+      <form method="post" action="{{ url_for('share.upload_shared', token=link.token) }}" enctype="multipart/form-data" class="mb-6">
+        <label class="flex items-center justify-center gap-2 w-full rounded-xl border-2 border-dashed border-neutral-300 py-6 text-sm text-neutral-500 cursor-pointer hover:border-neutral-400 transition">
+          {{ icons.icon('upload', size=20) }} 여기를 눌러 파일 올리기
+          <input type="file" name="files" multiple class="hidden" onchange="this.form.submit()">
+        </label>
+      </form>
+    {% endif %}
+
+    {% if not subfolders and not files %}
+      <p class="text-sm text-neutral-400 text-center py-14">이 폴더는 비어있어요.</p>
+    {% else %}
+      <div class="bg-white border border-neutral-200 rounded-2xl divide-y divide-neutral-100">
+        {% for name in subfolders %}
+          <div class="flex items-center gap-3 p-3.5 text-sm text-neutral-400">
+            {{ icons.icon('folder', size=20) }} {{ name }}
+            <span class="ml-auto text-xs">하위 폴더는 이 링크에서 열 수 없어요</span>
+          </div>
+        {% endfor %}
+        {% for file in files %}
+          <div class="flex items-center gap-3 p-3.5 text-sm">
+            {{ icons.icon('description', size=20) }}
+            <span class="flex-1 truncate">{{ file.original_name }}</span>
+            <span class="text-xs text-neutral-400">{{ file.human_size }}</span>
+            <a href="{{ url_for('share.serve_shared_file', token=link.token, file_id=file.id, download=1) }}"
+               class="text-neutral-500 hover:text-neutral-900">{{ icons.icon('download', size=18) }}</a>
+            {% if link.permission == 'editor' %}
+              <form method="post" action="{{ url_for('share.delete_shared_file', token=link.token, file_id=file.id) }}"
+                    onsubmit="return confirm('이 파일을 삭제할까요?');">
+                <button type="submit" class="text-red-400 hover:text-red-600">{{ icons.icon('delete', size=18) }}</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <p class="text-center text-xs text-neutral-400 mt-6">Ollim 을 통해 공유된 폴더입니다.</p>
+  </div>
+</body>
+</html>

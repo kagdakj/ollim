@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% import "_avatar.html" as avatar_macro %}
+{% block title %}{{ other.display if other else '대화' }} · 메시지 · Ollim{% endblock %}
+
+{% block content %}
+  <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden flex flex-col" style="height: calc(100vh - 160px);">
+    <div class="px-5 py-3.5 border-b border-neutral-100 flex items-center gap-3">
+      <a href="{{ url_for('chat.index') }}" class="text-neutral-400 hover:text-neutral-700">{{ icons.icon('arrow_back', size=20) }}</a>
+      {% if other %}
+        <a href="{{ url_for('users.profile', username=other.username) }}">{{ avatar_macro.render(other, 'avatar w-9 h-9 text-sm shrink-0') }}</a>
+        <a href="{{ url_for('users.profile', username=other.username) }}" class="font-medium text-neutral-900 hover:underline">{{ other.display }}</a>
+      {% else %}
+        <span class="font-medium text-neutral-900">대화</span>
+      {% endif %}
+    </div>
+
+    <div id="message-list" class="flex-1 overflow-y-auto px-5 py-4 space-y-2.5 flex flex-col">
+      {% for m in messages %}
+        {% set mine = m.sender_id == current_user.id %}
+        <div class="flex {{ 'justify-end' if mine else 'justify-start' }}">
+          <div class="max-w-[70%] px-3.5 py-2 rounded-2xl text-sm {{ 'bg-neutral-900 text-white' if mine else 'bg-neutral-100 text-neutral-900' }}">
+            {{ m.content }}
+          </div>
+        </div>
+      {% else %}
+        <p class="text-center text-neutral-400 text-sm my-auto">메시지를 보내 대화를 시작해보세요.</p>
+      {% endfor %}
+    </div>
+
+    <form method="post" action="{{ url_for('chat.send', conversation_id=conversation.id) }}"
+          class="flex items-center gap-2 px-4 py-3 border-t border-neutral-100">
+      <input type="text" name="content" required autocomplete="off" placeholder="메시지 보내기..."
+             class="flex-1 rounded-full border border-neutral-200 px-4 py-2 text-sm focus:outline-none focus:border-neutral-400">
+      <button type="submit" class="btn-primary px-4 py-2 text-sm">전송</button>
+    </form>
+  </div>
+
+  <script>
+    (function () {
+      var list = document.getElementById('message-list');
+      if (list) list.scrollTop = list.scrollHeight;
+    })();
+  </script>
+{% endblock %}

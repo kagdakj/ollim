@@ -35,9 +35,17 @@
       </label>
     </form>
 
-    <a href="{{ url_for('posts.new') }}" class="btn-secondary px-3.5 py-2 text-sm">
+    <!-- 체크해둔 항목이 있으면 그대로 들고 넘어가도록, 아래 select-form을 formaction/formmethod로 제출한다.
+         (아무것도 안 체크했으면 그냥 빈 화면으로 이동 — 기존과 동일한 동작) -->
+    <button type="submit" form="select-form" formmethod="get" formaction="{{ url_for('posts.new') }}"
+            class="btn-secondary px-3.5 py-2 text-sm">
       게시물로 공유하기
-    </a>
+    </button>
+
+    <button type="submit" form="select-form" formmethod="get" formaction="{{ url_for('drive.shares') }}"
+            class="btn-secondary px-3.5 py-2 text-sm">
+      {{ icons.icon('link', size=18) }} 공유 링크
+    </button>
 
     <button type="button" @click="selectMode = !selectMode"
             class="btn-secondary px-3.5 py-2 text-sm md:hidden"
@@ -77,6 +85,9 @@
   <form id="select-form" method="get" action="{{ url_for('posts.new') }}"
         x-data="{ count: 0, showMove: false, refresh() { this.count = this.$root.querySelectorAll('input[name=paths]:checked').length } }"
         @change="refresh()">
+    <!-- 아무것도 체크 안 했을 때, "공유 링크"가 지금 보고 있는 폴더를 대상으로 삼기 위한 기본값.
+         체크된 paths가 있으면 그게 우선한다 (드라이브 shares() 라우트에서 우선순위 처리). -->
+    <input type="hidden" name="path" value="{{ current_path }}">
 
     <!-- Folders -->
     {% if subfolders %}
@@ -157,6 +168,13 @@
       <button type="button" @click="showMove = true"
               class="px-3 py-1.5 text-sm font-medium rounded-lg border border-white/30 hover:bg-white/10">
         이동
+      </button>
+      <button type="submit" formmethod="get" formaction="{{ url_for('drive.shares') }}"
+              :disabled="count !== 1"
+              :class="count !== 1 ? 'opacity-40 cursor-not-allowed' : ''"
+              class="px-3 py-1.5 text-sm font-medium rounded-lg border border-white/30 hover:bg-white/10"
+              title="하나만 선택하면 그 항목을 공유할 수 있어요">
+        공유
       </button>
     </div>
 

@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% block title %}{{ community.name }} 설정 · Ollim{% endblock %}
+
+{% block content %}
+  <div class="mb-4 flex items-center gap-2">
+    <a href="{{ url_for('communities.detail', slug=community.slug) }}" class="text-neutral-400 hover:text-neutral-900">{{ icons.icon('arrow_back', size=20) }}</a>
+    <h1 class="text-lg font-semibold text-neutral-900">{{ community.name }} 설정</h1>
+  </div>
+
+  <!-- 소개 -->
+  <div class="bg-white border border-neutral-200 rounded-2xl p-5 mb-4">
+    <h2 class="text-sm font-semibold text-neutral-900 mb-3">소개</h2>
+    <form method="post" action="{{ url_for('communities.settings', slug=community.slug) }}">
+      <input type="hidden" name="action" value="description">
+      <textarea name="description" rows="3" class="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-neutral-200">{{ community.description or '' }}</textarea>
+      <button type="submit" class="btn-secondary px-3.5 py-1.5 text-sm mt-2">저장</button>
+    </form>
+  </div>
+
+  <!-- 배너 / 아이콘 -->
+  <div class="bg-white border border-neutral-200 rounded-2xl p-5 mb-4">
+    <h2 class="text-sm font-semibold text-neutral-900 mb-1">배너 / 아이콘</h2>
+    <p class="text-xs text-neutral-400 mb-3">내 드라이브에 있는 이미지 중에서 골라요. 목록에 없으면 먼저 드라이브에 업로드해주세요.</p>
+
+    <form method="post" action="{{ url_for('communities.settings', slug=community.slug) }}" class="mb-4">
+      <input type="hidden" name="action" value="banner">
+      <label class="block text-xs text-neutral-500 mb-1">배너 이미지</label>
+      <div class="flex gap-2">
+        <select name="banner_file_id" class="flex-1 rounded-lg border border-neutral-200 px-3 py-2 text-sm">
+          <option value="">사용 안 함</option>
+          {% for f in my_images %}
+            <option value="{{ f.id }}" {{ 'selected' if community.banner_file_id == f.id else '' }}>{{ f.original_name }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn-secondary px-3.5 py-2 text-sm shrink-0">저장</button>
+      </div>
+    </form>
+
+    <form method="post" action="{{ url_for('communities.settings', slug=community.slug) }}">
+      <input type="hidden" name="action" value="icon">
+      <label class="block text-xs text-neutral-500 mb-1">아이콘 이미지</label>
+      <div class="flex gap-2">
+        <select name="icon_file_id" class="flex-1 rounded-lg border border-neutral-200 px-3 py-2 text-sm">
+          <option value="">사용 안 함 (이름 첫 글자)</option>
+          {% for f in my_images %}
+            <option value="{{ f.id }}" {{ 'selected' if community.icon_file_id == f.id else '' }}>{{ f.original_name }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn-secondary px-3.5 py-2 text-sm shrink-0">저장</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 가입 방식 -->
+  <div class="bg-white border border-neutral-200 rounded-2xl p-5 mb-4">
+    <h2 class="text-sm font-semibold text-neutral-900 mb-3">가입 방식</h2>
+    <form method="post" action="{{ url_for('communities.settings', slug=community.slug) }}" class="flex items-center gap-4">
+      <input type="hidden" name="action" value="join_policy">
+      <label class="flex items-center gap-1.5 text-sm">
+        <input type="radio" name="join_policy" value="open" {{ 'checked' if community.join_policy == 'open' else '' }}> 누구나 즉시 가입
+      </label>
+      <label class="flex items-center gap-1.5 text-sm">
+        <input type="radio" name="join_policy" value="approval" {{ 'checked' if community.join_policy == 'approval' else '' }}> 승인 후 가입
+      </label>
+      <button type="submit" class="btn-secondary px-3.5 py-1.5 text-sm">저장</button>
+    </form>
+    {% if community.join_policy == 'approval' %}
+      <a href="{{ url_for('communities.join_requests', slug=community.slug) }}" class="inline-block mt-3 text-sm text-neutral-500 hover:underline">
+        가입 요청 {{ pending_count }}건 관리하기 →
+      </a>
+    {% endif %}
+  </div>
+
+  <!-- 뱃지 / 굿즈 -->
+  <div class="bg-white border border-neutral-200 rounded-2xl p-5">
+    <h2 class="text-sm font-semibold text-neutral-900 mb-1">커뮤니티 뱃지</h2>
+    <p class="text-xs text-neutral-400 mb-3">멤버 페이지에서 원하는 멤버에게 뱃지를 부여할 수 있어요.</p>
+
+    <form method="post" action="{{ url_for('communities.create_badge', slug=community.slug) }}" class="flex flex-wrap items-end gap-2 mb-4">
+      <div>
+        <label class="block text-xs text-neutral-500 mb-1">이모지</label>
+        <input type="text" name="emoji" value="🏅" maxlength="4" class="w-16 rounded-lg border border-neutral-200 px-2 py-2 text-sm text-center">
+      </div>
+      <div class="flex-1 min-w-[8rem]">
+        <label class="block text-xs text-neutral-500 mb-1">이름</label>
+        <input type="text" name="name" required placeholder="예: 창단 멤버" class="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm">
+      </div>
+      <div class="flex-1 min-w-[8rem]">
+        <label class="block text-xs text-neutral-500 mb-1">설명 (선택)</label>
+        <input type="text" name="description" placeholder="예: 첫 100명" class="w-full rounded-lg border border-neutral-200 px-3 py-2 text-sm">
+      </div>
+      <div>
+        <label class="block text-xs text-neutral-500 mb-1">색상</label>
+        <input type="color" name="color" value="#f59e0b" class="w-12 h-9 rounded-lg border border-neutral-200">
+      </div>
+      <button type="submit" class="btn-primary px-4 py-2 text-sm">추가</button>
+    </form>
+
+    {% if not badges %}
+      <p class="text-sm text-neutral-400 text-center py-6">아직 만든 뱃지가 없어요.</p>
+    {% else %}
+      <div class="flex flex-wrap gap-2">
+        {% for badge in badges %}
+          <div class="flex items-center gap-2 rounded-full pl-1 pr-1.5 py-1 text-sm" style="background:{{ badge.color }}22; color:{{ badge.color }};">
+            <span class="w-6 h-6 rounded-full flex items-center justify-center bg-white/60">{{ badge.emoji }}</span>
+            <span class="font-medium">{{ badge.name }}</span>
+            <form method="post" action="{{ url_for('communities.delete_badge', slug=community.slug, badge_id=badge.id) }}" onsubmit="return confirm('이 뱃지를 삭제할까요? 부여받은 멤버에게서도 사라져요.');">
+              <button type="submit" class="text-current opacity-60 hover:opacity-100">✕</button>
+            </form>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}

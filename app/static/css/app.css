@@ -200,3 +200,57 @@ body {
   outline-offset: -2px;
   background: #eef6ff;
 }
+
+/* 게시물 본문 마크다운 렌더링 결과 스타일 */
+.prose-post p {
+  margin: 0 0 0.5em;
+  white-space: pre-line;
+}
+.prose-post p:last-child {
+  margin-bottom: 0;
+}
+.prose-post h1, .prose-post h2, .prose-post h3,
+.prose-post h4, .prose-post h5, .prose-post h6 {
+  font-weight: 600;
+  color: #171717;
+  margin: 0.6em 0 0.3em;
+}
+.prose-post h1 { font-size: 1.15em; }
+.prose-post h2 { font-size: 1.08em; }
+.prose-post h3 { font-size: 1.03em; }
+.prose-post strong { font-weight: 600; color: #171717; }
+.prose-post em { font-style: italic; }
+.prose-post code {
+  background: #f1f1f1;
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  font-size: 0.9em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.prose-post pre {
+  background: #f1f1f1;
+  border-radius: 8px;
+  padding: 0.6em 0.8em;
+  overflow-x: auto;
+  margin: 0.5em 0;
+}
+.prose-post pre code {
+  background: none;
+  padding: 0;
+}
+.prose-post blockquote {
+  border-left: 3px solid #d4d4d4;
+  color: #6b6b6b;
+  margin: 0.5em 0;
+  padding-left: 0.75em;
+}
+.prose-post ul, .prose-post ol {
+  margin: 0.3em 0 0.5em;
+  padding-left: 1.3em;
+}
+.prose-post ul { list-style: disc; }
+.prose-post ol { list-style: decimal; }
+.prose-post a {
+  color: #2563eb;
+  text-decoration: underline;
+}

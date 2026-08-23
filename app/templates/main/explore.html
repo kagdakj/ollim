@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
+{% import "_avatar.html" as avatar_macro %}
 {% block title %}둘러보기 · Ollim{% endblock %}
 
 {% block content %}
@@ -20,7 +21,7 @@
           {% for u in users %}
             <a href="{{ url_for('users.profile', username=u.username) }}"
                class="flex items-center gap-3 rounded-lg px-2 py-2 hover:bg-neutral-50">
-              <span class="avatar h-9 w-9 text-sm">{{ u.display[:1]|upper }}</span>
+              {{ avatar_macro.render(u, 'avatar h-9 w-9 text-sm') }}
               <span class="min-w-0">
                 <span class="block truncate text-sm font-medium text-neutral-900">{{ u.display }}</span>
                 <span class="block truncate text-xs text-neutral-400">@{{ u.username }}</span>

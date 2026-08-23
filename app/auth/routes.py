@@ -48,6 +48,12 @@ def register():
         # 가입과 동시에 실제 개인 폴더를 디스크에 만들어둔다 (storage/<username>/).
         services.ensure_user_root(user.username)
 
+        # 가입하면 무조건 "올림" 공식 커뮤니티에 자동으로 들어간다.
+        from app.communities.services import join_default_community
+
+        join_default_community(user)
+        db.session.commit()
+
         login_user(user)
         flash("Ollim에 오신 것을 환영합니다! 🎉", "success")
         return redirect(url_for("main.home"))
@@ -69,6 +75,12 @@ def login():
         ).first()
 
         if user and user.check_password(password):
+            # 이 기능이 생기기 전에 가입한 계정도, 로그인할 때 자동으로 "올림" 공식 커뮤니티에 넣어준다.
+            from app.communities.services import join_default_community
+
+            join_default_community(user)
+            db.session.commit()
+
             login_user(user)
             next_url = request.args.get("next")
             return redirect(next_url or url_for("main.home"))

@@ -3,7 +3,7 @@ import os
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 
-from app.communities.models import Community, CommunityFolder
+from app.communities.models import Community, CommunityFolder, CommunityMember, member_has_permission
 from app.drive import services as drive_services
 from app.drive.models import File
 from app.drive.services import absolute_path
@@ -18,6 +18,25 @@ def _wants_json():
     return request.headers.get("X-Requested-With") == "fetch"
 
 
+def _comment_payload(comment):
+    """Serialize a comment, including the author's selected profile media."""
+    author = comment.author
+    has_profile_video = bool(author.profile_video_file_id and author.level >= 15)
+    return {
+        "id": comment.id,
+        "author_display": author.display,
+        "author_initial": author.display[:1].upper(),
+        "author_avatar_url": (
+            url_for("users.avatar", username=author.username) if author.avatar_file_id else None
+        ),
+        "author_profile_video_url": (
+            url_for("users.profile_video", username=author.username) if has_profile_video else None
+        ),
+        "content": comment.content,
+        "created_at": comment.created_at.strftime("%Y-%m-%d %H:%M"),
+    }
+
+
 @posts_bp.route("/new", methods=["GET", "POST"])
 @login_required
 def new():
@@ -30,8 +49,29 @@ def new():
         file_ids = request.form.getlist("file_ids", type=int)
         folder_id = request.form.get("folder_id", type=int)
 
-        if not file_ids:
-            flash("게시물에 포함할 파일을 1개 이상 선택해주세요.", "error")
+        # "빠른 업로드": 드라이브에 미리 올려두지 않은 파일도, 게시물 작성 화면에서 바로 올려서
+        # 같은 게시물에 붙일 수 있게 한다. 실제로는 내 드라이브 최상위에 그대로 저장되는 File이라서
+        # 게시 후 드라이브에서도 똑같이 보이고 관리할 수 있다 (Drive-first 원칙 유지).
+        quick_files = [f for f in request.files.getlist("quick_upload") if f and f.filename]
+        quick_file_rows = []
+        for f in quick_files:
+            storage_path, size, checksum = drive_services.save_upload(f, current_user.username, "")
+            mime_type = f.mimetype or drive_services.guess_mime(f.filename)
+            new_file = File(
+                owner_id=current_user.id,
+                storage_path=storage_path,
+                mime_type=mime_type,
+                size=size,
+                checksum=checksum,
+            )
+            db.session.add(new_file)
+            quick_file_rows.append(new_file)
+        if quick_file_rows:
+            db.session.flush()
+
+        # 파일 첨부는 이제 선택사항. 대신 파일도 없고 글도 하나도 없으면 빈 게시물이라 막는다.
+        if not file_ids and not quick_file_rows and not title and not content:
+            flash("파일을 첨부하거나, 글을 작성해주세요.", "error")
         else:
             files = File.query.filter(
                 File.id.in_(file_ids),
@@ -57,8 +97,18 @@ def new():
                 if file:
                     db.session.add(PostFile(post_id=post.id, file_id=file.id, position=position))
                     position += 1
+            for file in quick_file_rows:
+                db.session.add(PostFile(post_id=post.id, file_id=file.id, position=position))
+                position += 1
 
             db.session.commit()
+
+            from app.achievements.services import award_points, check_and_award
+
+            award_points(current_user, 10, reason="post_create")
+            check_and_award(current_user)
+            db.session.commit()
+
             flash("게시물을 올렸습니다. (+10 XP)", "success")
 
             if community:
@@ -144,6 +194,32 @@ def detail(post_id):
     return render_template("posts/detail.html", post=post, comments=comments, liked=liked)
 
 
+@posts_bp.route("/<int:post_id>/delete", methods=["POST"])
+@login_required
+def delete(post_id):
+    """게시물 삭제. 작성자 본인이거나, 그 커뮤니티에서 post.delete 권한(모더레이터 이상)이 있으면 가능.
+    File 자체는 지우지 않는다 (드라이브에는 그대로 남아있어야 함) — PostFile 참조만 끊어지는 셈."""
+    post = Post.query.filter_by(id=post_id, is_deleted=False).first_or_404()
+
+    is_author = post.author_id == current_user.id
+    can_moderate = bool(
+        post.community_id and member_has_permission(current_user.id, post.community_id, "post.delete")
+    )
+    if not (is_author or can_moderate):
+        abort(403)
+
+    post.is_deleted = True
+    db.session.commit()
+
+    if _wants_json():
+        return jsonify(ok=True)
+
+    flash("게시물을 삭제했습니다.", "success")
+    if post.community_id and post.community:
+        return redirect(url_for("communities.detail", slug=post.community.slug))
+    return redirect(url_for("users.profile", username=current_user.username))
+
+
 @posts_bp.route("/<int:post_id>/like", methods=["POST"])
 @login_required
 def like(post_id):
@@ -152,6 +228,7 @@ def like(post_id):
     # mode=force : 인스타처럼 더블탭했을 때는 항상 "좋아요"만 누르고, 이미 눌러져 있으면 그대로 둔다(토글 안 함).
     force = request.args.get("mode") == "force"
 
+    newly_liked = False
     if existing:
         if force:
             liked = True
@@ -163,8 +240,20 @@ def like(post_id):
         db.session.add(Like(post_id=post.id, user_id=current_user.id))
         post.like_count = (post.like_count or 0) + 1
         liked = True
+        newly_liked = True
+
+    if newly_liked and post.author_id != current_user.id:
+        from app.social.services import notify
+
+        notify(post.author_id, "like", actor_id=current_user.id, post_id=post.id)
 
     db.session.commit()
+
+    if newly_liked:
+        from app.achievements.services import check_and_award
+
+        check_and_award(post.author)
+        db.session.commit()
 
     if _wants_json():
         return jsonify(liked=liked, like_count=post.like_count)
@@ -191,7 +280,64 @@ def serve_file(file_id):
     if post.visibility == "private" and current_user.id != post.author_id:
         abort(403)
 
-    return send_file(absolute_path(file.storage_path), download_name=file.original_name, as_attachment=False)
+    as_attachment = request.args.get("download") == "1"
+    return send_file(
+        absolute_path(file.storage_path), download_name=file.original_name, as_attachment=as_attachment
+    )
+
+
+@posts_bp.route("/<int:post_id>/repost", methods=["POST"])
+@login_required
+def repost(post_id):
+    """인스타 리포스트처럼, 게시물을 "보내기" 버튼으로 내 프로필 또는 내가 속한 다른 커뮤니티에
+    작은 미리보기로 다시 올린다. 원본 파일/게시물은 복사하지 않고 repost_of_id 로만 참조한다."""
+    original = Post.query.filter_by(id=post_id, is_deleted=False).first_or_404()
+    if original.visibility == "private" and original.author_id != current_user.id:
+        abort(403)
+
+    target_community_id = request.form.get("target_community_id", type=int)
+    caption = request.form.get("caption", "").strip()
+
+    target_community = None
+    if target_community_id:
+        target_community = Community.query.get(target_community_id)
+        is_member = target_community and CommunityMember.query.filter_by(
+            community_id=target_community.id, user_id=current_user.id
+        ).first()
+        if not is_member:
+            abort(403)
+
+    # 리포스트를 또 리포스트해도 항상 최초 원본을 가리키게 해서 미리보기 체인이 길어지지 않게 한다.
+    root = original.repost_of or original
+
+    new_post = Post(
+        author_id=current_user.id,
+        community_id=target_community.id if target_community else None,
+        title=None,
+        content=caption or None,
+        visibility="community" if target_community else "public",
+        repost_of_id=root.id,
+    )
+    db.session.add(new_post)
+    db.session.commit()
+
+    from app.achievements.services import award_points, check_and_award
+
+    award_points(current_user, 5, reason="post_repost")
+    check_and_award(current_user)
+    db.session.commit()
+
+    redirect_url = (
+        url_for("communities.detail", slug=target_community.slug)
+        if target_community
+        else url_for("users.profile", username=current_user.username)
+    )
+
+    if _wants_json():
+        return jsonify(ok=True, post_id=new_post.id, redirect_url=redirect_url)
+
+    flash("게시물을 보냈습니다.", "success")
+    return redirect(redirect_url)
 
 
 @posts_bp.route("/<int:post_id>/comment", methods=["POST"])
@@ -204,22 +350,27 @@ def comment(post_id):
         new_comment = Comment(post_id=post.id, author_id=current_user.id, content=content)
         db.session.add(new_comment)
         post.comment_count = (post.comment_count or 0) + 1
+
+        if post.author_id != current_user.id:
+            from app.social.services import notify
+
+            db.session.flush()
+            notify(post.author_id, "comment", actor_id=current_user.id, post_id=post.id, comment_id=new_comment.id)
+
+        db.session.commit()
+
+        from app.achievements.services import check_and_award
+
+        # 댓글 작성자와 게시물 작성자는 각각 "댓글 작성" 및 "댓글 받음" 업적을 진행한다.
+        check_and_award(current_user)
+        if post.author_id != current_user.id:
+            check_and_award(post.author)
         db.session.commit()
 
     if _wants_json():
         if new_comment is None:
             return jsonify(ok=False, error="댓글 내용을 입력해주세요."), 400
-        return jsonify(
-            ok=True,
-            comment_count=post.comment_count,
-            comment={
-                "id": new_comment.id,
-                "author_display": current_user.display,
-                "author_initial": current_user.display[:1].upper(),
-                "content": new_comment.content,
-                "created_at": new_comment.created_at.strftime("%Y-%m-%d %H:%M"),
-            },
-        )
+        return jsonify(ok=True, comment_count=post.comment_count, comment=_comment_payload(new_comment))
     return redirect(url_for("posts.detail", post_id=post.id))
 
 
@@ -238,14 +389,5 @@ def comments_json(post_id):
         like_count=post.like_count,
         liked=liked,
         comment_count=post.comment_count,
-        comments=[
-            {
-                "id": c.id,
-                "author_display": c.author.display,
-                "author_initial": c.author.display[:1].upper(),
-                "content": c.content,
-                "created_at": c.created_at.strftime("%Y-%m-%d %H:%M"),
-            }
-            for c in comments
-        ],
+        comments=[_comment_payload(c) for c in comments],
     )

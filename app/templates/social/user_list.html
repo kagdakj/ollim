@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_avatar.html" as avatar_macro %}
+{% block title %}{{ profile_user.display }} · {{ title }} · Ollim{% endblock %}
+
+{% block content %}
+  <h1 class="text-lg font-semibold text-neutral-900 mb-1">{{ profile_user.display }}님의 {{ title }}</h1>
+  <p class="text-sm text-neutral-400 mb-4">{{ users|length }}명</p>
+
+  {% if not users %}
+    <p class="text-sm text-neutral-400 text-center py-14">아직 아무도 없어요.</p>
+  {% else %}
+    <div class="divide-y divide-neutral-100">
+      {% for u in users %}
+        <div class="flex items-center gap-3 py-2.5">
+          <a href="{{ url_for('users.profile', username=u.username) }}">{{ avatar_macro.render(u, 'avatar w-11 h-11 text-sm shrink-0') }}</a>
+          <a href="{{ url_for('users.profile', username=u.username) }}" class="min-w-0 flex-1">
+            <p class="text-sm font-semibold text-neutral-900 truncate">{{ u.display }}</p>
+            <p class="text-xs text-neutral-400 truncate">@{{ u.username }} · Lv.{{ u.level }}</p>
+          </a>
+          {% if u.id != current_user.id %}
+            {% if u.id in following_ids %}
+              <form method="post" action="{{ url_for('social.unfollow', username=u.username) }}">
+                <button type="submit" class="btn-secondary px-3.5 py-1.5 text-xs">팔로잉</button>
+              </form>
+            {% else %}
+              <form method="post" action="{{ url_for('social.follow', username=u.username) }}">
+                <button type="submit" class="btn-primary px-3.5 py-1.5 text-xs">팔로우</button>
+              </form>
+            {% endif %}
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endblock %}

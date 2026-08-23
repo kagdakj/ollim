@@ -20,6 +20,10 @@ class Post(db.Model):
     community_id = db.Column(db.Integer, db.ForeignKey("communities.id"), nullable=True, index=True)
     folder_id = db.Column(db.Integer, db.ForeignKey("community_folders.id"), nullable=True, index=True)
 
+    # 인스타 리포스트처럼, 이 게시물이 다른 게시물을 "보내기" 한 결과물이면 원본을 가리킨다.
+    # 원본은 지워지지 않고(is_deleted만 켜짐) 리포스트 쪽에서는 작은 미리보기로만 참조한다.
+    repost_of_id = db.Column(db.Integer, db.ForeignKey("posts.id"), nullable=True, index=True)
+
     title = db.Column(db.String(150))
     content = db.Column(db.Text)
     visibility = db.Column(db.String(20), default="public")
@@ -40,6 +44,7 @@ class Post(db.Model):
         order_by="PostFile.position",
         cascade="all, delete-orphan",
     )
+    repost_of = db.relationship("Post", remote_side=[id], backref="reposts")
 
     @property
     def cover(self):

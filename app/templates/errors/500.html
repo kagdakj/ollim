@@ -11,7 +11,7 @@
     <p class="text-sm font-medium tracking-wide text-neutral-400 mb-2">500</p>
     <h1 class="text-2xl font-semibold text-neutral-900 mb-2">서버에 문제가 발생했어요</h1>
     <p class="text-neutral-500 mb-6">잠시 후 다시 시도해 주세요.</p>
-    <a href="/" class="inline-block px-5 py-2.5 rounded-lg bg-neutral-900 text-white text-sm font-medium">홈으로 돌아가기</a>
+    <a href="{{ url_for('main.home') }}" class="inline-block px-5 py-2.5 rounded-lg bg-neutral-900 text-white text-sm font-medium">홈으로 돌아가기</a>
   </div>
 </body>
 </html>

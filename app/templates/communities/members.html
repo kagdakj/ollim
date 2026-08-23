@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% import "_avatar.html" as avatar_macro %}
+{% block title %}멤버 · {{ community.name }}{% endblock %}
+
+{% block content %}
+  <div class="mb-4 flex items-center gap-2">
+    <a href="{{ url_for('communities.detail', slug=community.slug) }}" class="text-neutral-400 hover:text-neutral-900">{{ icons.icon('arrow_back', size=20) }}</a>
+    <h1 class="text-lg font-semibold text-neutral-900">{{ community.name }} · 멤버 {{ members|length }}명</h1>
+  </div>
+
+  <div class="bg-white border border-neutral-200 rounded-2xl divide-y divide-neutral-100">
+    {% for m in members %}
+      <div class="relative flex items-center gap-3 p-4" x-data="{ open: false }">
+        <a href="{{ url_for('users.profile', username=m.user.username) }}">{{ avatar_macro.render(m.user, 'avatar w-10 h-10 text-sm shrink-0') }}</a>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5">
+            <a href="{{ url_for('users.profile', username=m.user.username) }}" class="text-sm font-semibold text-neutral-900 hover:underline">{{ m.user.display }}</a>
+            {% if m.role %}
+              <span class="text-xs font-medium px-1.5 py-0.5 rounded" style="background:{{ m.role.color }}22; color:{{ m.role.color }};">{{ m.role.name }}</span>
+            {% endif %}
+            {% if m.user_id == community.owner_id %}
+              <span class="text-xs font-medium px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">개설자</span>
+            {% endif %}
+          </div>
+          <p class="text-xs text-neutral-400">가입일 {{ m.joined_at.strftime('%Y-%m-%d') }}</p>
+          {% if m.earned_badges.count() %}
+            <div class="flex flex-wrap gap-1 mt-1">
+              {% for badge in m.earned_badges %}
+                <span class="inline-flex items-center gap-1 text-xs rounded-full px-2 py-0.5" style="background:{{ badge.color }}22; color:{{ badge.color }};" title="{{ badge.description or '' }}">
+                  {{ badge.emoji }} {{ badge.name }}
+                  {% if can_manage %}
+                    <form method="post" action="{{ url_for('communities.revoke_badge', slug=community.slug, member_id=m.id, badge_id=badge.id) }}" class="inline">
+                      <button type="submit" class="opacity-60 hover:opacity-100">✕</button>
+                    </form>
+                  {% endif %}
+                </span>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+        {% if can_manage and badges %}
+          <div class="shrink-0">
+            <button type="button" @click="open = !open" class="btn-secondary px-3 py-1.5 text-xs">뱃지 부여</button>
+            <div x-show="open" x-cloak @click.outside="open = false" class="absolute right-4 mt-2 bg-white border border-neutral-200 rounded-xl shadow-lg p-2 z-10">
+              {% for badge in badges %}
+                <form method="post" action="{{ url_for('communities.award_badge', slug=community.slug, member_id=m.id) }}">
+                  <input type="hidden" name="badge_id" value="{{ badge.id }}">
+                  <button type="submit" class="flex items-center gap-2 w-full text-left px-2 py-1.5 text-sm rounded hover:bg-neutral-50 whitespace-nowrap">
+                    {{ badge.emoji }} {{ badge.name }}
+                  </button>
+                </form>
+              {% endfor %}
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+{% endblock %}

@@ -13,6 +13,7 @@ DB 를 통한 폴더 트리 처리(부모/자식 재귀 쿼리 등)는 하지 �
 import hashlib
 import mimetypes
 import os
+import secrets
 import shutil
 
 from flask import current_app
@@ -201,3 +202,7 @@ def guess_mime(filename: str, provided: str | None = None) -> str | None:
 
 def absolute_path(relative_path: str) -> str:
     return os.path.join(current_app.config["STORAGE_ROOT"], relative_path)
+
+
+def generate_share_token() -> str:
+    return secrets.token_urlsafe(24)

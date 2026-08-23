@@ -1,0 +1,14 @@
+{# 프로필 사진/영상 렌더링 공통 매크로.
+   레벨이 충분하고 profile_video_file_id 가 있으면 영상을, 아니면 avatar_file_id 이미지를,
+   둘 다 없으면 이니셜 글자를 보여준다. #}
+{% macro render(user, box_class='avatar') -%}
+  {% if user.profile_video_file_id and user.level >= 15 %}
+    <video src="{{ url_for('users.profile_video', username=user.username) }}"
+           class="{{ box_class }} object-cover" autoplay muted loop playsinline></video>
+  {% elif user.avatar_file_id %}
+    <img src="{{ url_for('users.avatar', username=user.username) }}"
+         class="{{ box_class }} object-cover" alt="{{ user.display }}">
+  {% else %}
+    <span class="{{ box_class }}">{{ user.display[:1]|upper }}</span>
+  {% endif %}
+{%- endmacro %}

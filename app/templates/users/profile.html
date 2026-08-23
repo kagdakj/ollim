@@ -1,13 +1,15 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
+{% import "_avatar.html" as avatar_macro %}
 {% block title %}{{ profile_user.display }} · Ollim{% endblock %}
 
 {% block content %}
-  <div class="bg-white border border-neutral-200 rounded-2xl p-6 mb-5">
+  {% set custom = profile_user.customization %}
+  <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden mb-5">
+    <div class="h-20 sm:h-28" style="background: {{ custom.banner_color if custom else '#6366f1' }};"></div>
+    <div class="p-6 -mt-2">
     <div class="flex items-center gap-5">
-      <div class="avatar w-20 h-20 sm:w-24 sm:h-24 text-3xl shrink-0">
-        {{ profile_user.display[:1]|upper }}
-      </div>
+      {{ avatar_macro.render(profile_user, 'avatar w-20 h-20 sm:w-24 sm:h-24 text-3xl shrink-0') }}
       <div class="min-w-0">
         <div class="flex items-center gap-2 flex-wrap">
           <h1 class="text-lg font-semibold text-neutral-900">{{ profile_user.display }}</h1>
@@ -22,18 +24,34 @@
 
     <div class="flex items-center gap-6 mt-5 pt-4 border-t border-neutral-100 text-sm">
       <div><span class="font-semibold">{{ posts|length }}</span> <span class="text-neutral-400">게시물</span></div>
-      <div><span class="font-semibold">0</span> <span class="text-neutral-400">친구</span></div>
-      <div><span class="font-semibold">0</span> <span class="text-neutral-400">팔로워</span></div>
+      <a href="{{ url_for('social.following_of', username=profile_user.username) }}" class="hover:underline">
+        <span class="font-semibold">{{ following_count }}</span> <span class="text-neutral-400">팔로잉</span>
+      </a>
+      <a href="{{ url_for('social.followers_of', username=profile_user.username) }}" class="hover:underline">
+        <span class="font-semibold">{{ follower_count }}</span> <span class="text-neutral-400">팔로워</span>
+      </a>
 
-      <div class="ml-auto">
+      <div class="ml-auto flex items-center gap-2">
         {% if is_self %}
+          <a href="{{ url_for('users.edit_profile', username=profile_user.username) }}" class="btn-secondary px-3.5 py-1.5 text-sm">프로필 편집</a>
           <a href="{{ url_for('achievements.index') }}" class="btn-secondary px-3.5 py-1.5 text-sm">내 업적</a>
         {% else %}
-          <button class="text-sm font-medium px-3.5 py-1.5 rounded-lg bg-neutral-900 text-white opacity-40" disabled title="Phase3에서 구현 예정">
-            친구 추가
-          </button>
+          {% if is_following %}
+            <form method="post" action="{{ url_for('social.unfollow', username=profile_user.username) }}">
+              <button type="submit" class="btn-secondary px-3.5 py-1.5 text-sm">팔로잉</button>
+            </form>
+          {% else %}
+            <form method="post" action="{{ url_for('social.follow', username=profile_user.username) }}">
+              <button type="submit" class="btn-primary px-3.5 py-1.5 text-sm">팔로우</button>
+            </form>
+          {% endif %}
+
+          <form method="post" action="{{ url_for('chat.start', username=profile_user.username) }}">
+            <button type="submit" class="btn-secondary px-3.5 py-1.5 text-sm">메시지 보내기</button>
+          </form>
         {% endif %}
       </div>
+    </div>
     </div>
   </div>
 
@@ -56,6 +74,10 @@
           {% if post.attachments|length > 1 %}
             <span class="absolute top-1.5 right-1.5 text-white drop-shadow">{{ icons.icon('layers', size=15) }}</span>
           {% endif %}
+          <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-4 text-white font-semibold text-sm">
+            <span class="flex items-center gap-1">{{ icons.icon('favorite', size=18) }} {{ post.like_count }}</span>
+            <span class="flex items-center gap-1">{{ icons.icon('comment', size=18) }} {{ post.comment_count }}</span>
+          </div>
         </a>
       {% endfor %}
     </div>

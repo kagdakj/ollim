@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% import "_icons.html" as icons %}
+{% import "_avatar.html" as avatar_macro %}
+{% block title %}프로필 편집 · Ollim{% endblock %}
+
+{% block content %}
+  <div class="bg-white border border-neutral-200 rounded-2xl p-6 max-w-xl mx-auto">
+    <h1 class="text-lg font-semibold text-neutral-900 mb-1">프로필 편집</h1>
+    <p class="text-sm text-neutral-400 mb-5">레벨이 오를수록 더 많은 꾸미기 항목이 열려요. 현재 레벨: {{ profile_user.level }}</p>
+
+    <form method="post" enctype="multipart/form-data" class="space-y-5">
+      <div class="pb-4 border-b border-neutral-100">
+        <p class="text-sm font-medium text-neutral-700 mb-3">프로필 사진</p>
+        <div class="flex items-center gap-4 mb-3">
+          {{ avatar_macro.render(profile_user, 'avatar w-16 h-16 text-2xl shrink-0') }}
+          <div class="flex-1 min-w-0 space-y-2">
+            <label class="btn-secondary inline-flex px-3 py-1.5 text-xs cursor-pointer">
+              사진 업로드
+              <input type="file" name="avatar_upload" accept="image/*" class="hidden"
+                     onchange="this.form.avatar_action.value='upload'; this.form.submit();">
+            </label>
+            {% if my_images %}
+              <select name="avatar_file_id" onchange="if (this.value) { this.form.avatar_action.value='pick'; this.form.submit(); }"
+                      class="text-xs rounded-lg border border-neutral-200 px-2 py-1.5">
+                <option value="">내 드라이브 사진에서 고르기</option>
+                {% for f in my_images %}
+                  <option value="{{ f.id }}" {{ 'selected' if profile_user.avatar_file_id == f.id else '' }}>{{ f.original_name }}</option>
+                {% endfor %}
+              </select>
+            {% endif %}
+            {% if profile_user.avatar_file_id %}
+              <button type="submit" name="avatar_remove" value="1" class="text-xs text-red-500 hover:underline">사진 제거</button>
+            {% endif %}
+          </div>
+        </div>
+        <input type="hidden" name="avatar_action" value="">
+      </div>
+
+      <div class="pb-4 border-b border-neutral-100">
+        <p class="text-sm font-medium text-neutral-700 mb-1">프로필 영상</p>
+        {% if profile_user.level < video_unlock_level %}
+          <p class="text-xs text-neutral-400 mb-3">Lv.{{ video_unlock_level }}부터 영상으로 프로필을 꾸밀 수 있어요. (현재 Lv.{{ profile_user.level }})</p>
+        {% else %}
+          <div class="flex items-center gap-4 mb-1">
+            {% if profile_user.profile_video_file_id %}
+              <video src="{{ url_for('users.profile_video', username=profile_user.username) }}"
+                     class="w-16 h-16 rounded-full object-cover shrink-0" autoplay muted loop playsinline></video>
+            {% else %}
+              <span class="avatar w-16 h-16 text-2xl shrink-0 opacity-40">{{ icons.icon('videocam', size=24) }}</span>
+            {% endif %}
+            <div class="flex-1 min-w-0 space-y-2">
+              <label class="btn-secondary inline-flex px-3 py-1.5 text-xs cursor-pointer">
+                영상 업로드
+                <input type="file" name="profile_video_upload" accept="video/*" class="hidden"
+                       onchange="this.form.profile_video_action.value='upload'; this.form.submit();">
+              </label>
+              {% if my_videos %}
+                <select name="profile_video_file_id" onchange="if (this.value) { this.form.profile_video_action.value='pick'; this.form.submit(); }"
+                        class="text-xs rounded-lg border border-neutral-200 px-2 py-1.5">
+                  <option value="">내 드라이브 영상에서 고르기</option>
+                  {% for f in my_videos %}
+                    <option value="{{ f.id }}" {{ 'selected' if profile_user.profile_video_file_id == f.id else '' }}>{{ f.original_name }}</option>
+                  {% endfor %}
+                </select>
+              {% endif %}
+              {% if profile_user.profile_video_file_id %}
+                <button type="submit" name="profile_video_remove" value="1" class="text-xs text-red-500 hover:underline">영상 제거</button>
+              {% endif %}
+            </div>
+          </div>
+        {% endif %}
+        <input type="hidden" name="profile_video_action" value="">
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-neutral-700 mb-1">닉네임</label>
+        <input type="text" name="display_name" value="{{ profile_user.display_name or profile_user.username }}"
+               maxlength="50" class="w-full rounded-lg border border-neutral-200 px-3.5 py-2 text-sm focus:outline-none focus:border-neutral-400">
+      </div>
+
+      <div>
+        <label class="block text-sm font-medium text-neutral-700 mb-1">소개</label>
+        <textarea name="bio" rows="3" maxlength="500"
+                  class="w-full rounded-lg border border-neutral-200 px-3.5 py-2 text-sm focus:outline-none focus:border-neutral-400">{{ profile_user.bio or '' }}</textarea>
+      </div>
+
+      <div class="pt-3 border-t border-neutral-100">
+        <p class="text-sm font-medium text-neutral-700 mb-3">프로필 꾸미기</p>
+
+        <div class="space-y-4">
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <label class="text-sm text-neutral-700">배너 색상</label>
+              {% if profile_user.level < unlocks.banner_color %}
+                <p class="text-xs text-neutral-400">Lv.{{ unlocks.banner_color }}부터 해금돼요.</p>
+              {% endif %}
+            </div>
+            <input type="color" name="banner_color" value="{{ custom.banner_color }}"
+                   {{ '' if profile_user.level >= unlocks.banner_color else 'disabled' }}
+                   class="h-9 w-16 rounded border border-neutral-200">
+          </div>
+
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <label class="text-sm text-neutral-700">강조 색상</label>
+              {% if profile_user.level < unlocks.accent_color %}
+                <p class="text-xs text-neutral-400">Lv.{{ unlocks.accent_color }}부터 해금돼요.</p>
+              {% endif %}
+            </div>
+            <input type="color" name="accent_color" value="{{ custom.accent_color }}"
+                   {{ '' if profile_user.level >= unlocks.accent_color else 'disabled' }}
+                   class="h-9 w-16 rounded border border-neutral-200">
+          </div>
+
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <label class="text-sm text-neutral-700">게시물 레이아웃</label>
+              {% if profile_user.level < unlocks.layout %}
+                <p class="text-xs text-neutral-400">Lv.{{ unlocks.layout }}부터 해금돼요.</p>
+              {% endif %}
+            </div>
+            <select name="layout" {{ '' if profile_user.level >= unlocks.layout else 'disabled' }}
+                    class="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm">
+              <option value="grid" {{ 'selected' if custom.layout == 'grid' }}>그리드</option>
+              <option value="list" {{ 'selected' if custom.layout == 'list' }}>리스트</option>
+              <option value="mosaic" {{ 'selected' if custom.layout == 'mosaic' }}>모자이크</option>
+            </select>
+          </div>
+
+          <div class="flex items-center justify-between gap-4">
+            <div>
+              <label class="text-sm text-neutral-700">테마</label>
+              {% if profile_user.level < unlocks.theme %}
+                <p class="text-xs text-neutral-400">Lv.{{ unlocks.theme }}부터 해금돼요.</p>
+              {% endif %}
+            </div>
+            <select name="theme" {{ '' if profile_user.level >= unlocks.theme else 'disabled' }}
+                    class="rounded-lg border border-neutral-200 px-3 py-1.5 text-sm">
+              <option value="default" {{ 'selected' if custom.theme == 'default' }}>기본</option>
+              <option value="dark" {{ 'selected' if custom.theme == 'dark' }}>다크</option>
+              <option value="pastel" {{ 'selected' if custom.theme == 'pastel' }}>파스텔</option>
+            </select>
+          </div>
+
+          <label class="flex items-center gap-2 text-sm text-neutral-700">
+            <input type="checkbox" name="show_achievements" {{ 'checked' if custom.show_achievements }}>
+            프로필에 업적 표시하기
+          </label>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-neutral-100 flex items-center justify-between">
+        <a href="{{ url_for('users.profile', username=profile_user.username) }}" class="text-sm text-neutral-500 hover:text-neutral-800">취소</a>
+        <button type="submit" class="btn-primary px-5 py-2 text-sm">저장</button>
+      </div>
+    </form>
+
+    {% if levels %}
+      <div class="mt-6 pt-4 border-t border-neutral-100">
+        <p class="text-sm font-medium text-neutral-700 mb-2">레벨별 해금 항목</p>
+        <ul class="space-y-1 text-sm text-neutral-500">
+          {% for lvl in levels if lvl.unlock_description %}
+            <li>Lv.{{ lvl.level }} ({{ lvl.title }}) — {{ lvl.unlock_description }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}
