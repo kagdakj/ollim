@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}내 드라이브 · Ollim{% endblock %}
+
+{% block content %}
+<div x-data="{ showNewFolder: false }">
+
+  <!-- Breadcrumb -->
+  <div class="flex items-center gap-1 text-sm text-neutral-500 mb-4 flex-wrap">
+    <a href="{{ url_for('drive.index') }}" class="hover:text-indigo-600 font-medium {{ 'text-neutral-900' if not current_path else '' }}">☁️ 내 드라이브</a>
+    {% for crumb in breadcrumbs %}
+      <span class="text-neutral-300">/</span>
+      <a href="{{ url_for('drive.index', rel_path=crumb.path) }}" class="hover:text-indigo-600 {{ 'text-neutral-900 font-medium' if crumb.path == current_path else '' }}">{{ crumb.name }}</a>
+    {% endfor %}
+  </div>
+
+  <!-- Toolbar -->
+  <div class="flex items-center gap-2 mb-5 flex-wrap">
+    <button @click="showNewFolder = !showNewFolder"
+            class="px-3.5 py-2 text-sm font-medium rounded-xl border border-neutral-200 hover:bg-neutral-50">
+      📁 새 폴더
+    </button>
+
+    <form method="post" action="{{ url_for('drive.upload') }}" enctype="multipart/form-data" class="inline-flex">
+      <input type="hidden" name="path" value="{{ current_path }}">
+      <label class="px-3.5 py-2 text-sm font-semibold rounded-xl bg-gradient-to-r from-indigo-500 to-fuchsia-500 text-white cursor-pointer hover:opacity-90">
+        ⬆️ 파일 업로드
+        <input type="file" name="files" multiple class="hidden" onchange="this.form.submit()">
+      </label>
+    </form>
+
+    <a href="{{ url_for('posts.new') }}" class="px-3.5 py-2 text-sm font-medium rounded-xl border border-neutral-200 hover:bg-neutral-50">
+      ✨ 게시물로 공유하기
+    </a>
+
+    {% if current_path %}
+      <form method="post" action="{{ url_for('drive.delete_folder') }}" onsubmit="return confirm('이 폴더와 안의 내용을 모두 삭제할까요?');" class="ml-auto">
+        <input type="hidden" name="path" value="{{ current_path }}">
+        <button type="submit" class="px-3.5 py-2 text-sm font-medium rounded-xl border border-neutral-200 text-rose-600 hover:bg-rose-50">
+          🗑️ 이 폴더 삭제
+        </button>
+      </form>
+    {% endif %}
+  </div>
+
+  <div x-show="showNewFolder" x-cloak class="mb-5">
+    <form method="post" action="{{ url_for('drive.create_folder') }}" class="flex gap-2">
+      <input type="hidden" name="path" value="{{ current_path }}">
+      <input type="text" name="name" placeholder="폴더 이름" required autofocus
+             class="flex-1 rounded-xl border border-neutral-200 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+      <button type="submit" class="px-4 py-2 text-sm font-medium rounded-xl bg-neutral-900 text-white">만들기</button>
+    </form>
+  </div>
+
+  {% if not subfolders and not files %}
+    <div class="text-center py-20 text-neutral-400">
+      <div class="text-5xl mb-3">📂</div>
+      <p>이 폴더는 비어 있어요. 파일을 업로드해보세요.</p>
+    </div>
+  {% endif %}
+
+  <!-- 선택(체크박스) 폼: 폴더든 파일이든 체크한 걸 그대로 게시물로 올리거나 다른 폴더로 옮긴다. -->
+  <form id="select-form" method="get" action="{{ url_for('posts.new') }}"
+        x-data="{ count: 0, showMove: false, refresh() { this.count = this.$root.querySelectorAll('input[name=paths]:checked').length } }"
+        @change="refresh()">
+
+    <!-- Folders -->
+    {% if subfolders %}
+      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 mb-6">
+        {% for sub in subfolders %}
+          {% set sub_path = (current_path + '/' + sub) if current_path else sub %}
+          <div class="relative">
+            <input type="checkbox" name="paths" value="{{ sub_path }}"
+                   class="absolute top-2 left-2 z-10 w-4 h-4 rounded border-neutral-300">
+            <a href="{{ url_for('drive.index', rel_path=sub_path) }}"
+               class="flex items-center gap-2 pl-8 pr-3.5 py-3 rounded-xl border border-neutral-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition">
+              <span class="text-xl">📁</span>
+              <span class="text-sm font-medium truncate">{{ sub }}</span>
+            </a>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <!-- Files -->
+    {% if files %}
+      <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+        {% for file in files %}
+          {% set file_path = (current_path + '/' + file.original_name) if current_path else file.original_name %}
+          <div class="group border border-neutral-200 rounded-xl overflow-hidden bg-white">
+            <div class="relative">
+              <input type="checkbox" name="paths" value="{{ file_path }}"
+                     class="absolute top-1.5 left-1.5 z-10 w-4 h-4 rounded border-neutral-300 bg-white/90">
+              <a href="{{ url_for('drive.index', rel_path=file_path) }}" target="_blank" class="block aspect-square bg-neutral-100 flex items-center justify-center overflow-hidden">
+                {% if file.is_image %}
+                  <img src="{{ url_for('drive.index', rel_path=file_path) }}" class="w-full h-full object-cover" alt="{{ file.original_name }}">
+                {% elif file.is_video %}
+                  <video src="{{ url_for('drive.index', rel_path=file_path) }}" class="w-full h-full object-cover"></video>
+                {% else %}
+                  <span class="text-3xl">📄</span>
+                {% endif %}
+              </a>
+            </div>
+            <div class="px-2.5 py-2">
+              <p class="text-xs font-medium truncate" title="{{ file.original_name }}">{{ file.original_name }}</p>
+              <p class="text-[11px] text-neutral-400">{{ file.human_size }}</p>
+              <div class="flex items-center gap-2 mt-1.5 text-[11px]">
+                <a href="{{ url_for('drive.index', rel_path=file_path, download=1) }}" class="text-neutral-500 hover:text-indigo-600">다운로드</a>
+                <form method="post" action="{{ url_for('drive.delete_file', file_id=file.id) }}" onsubmit="return confirm('삭제할까요?');">
+                  <button type="submit" class="text-neutral-500 hover:text-rose-600">삭제</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <!-- 선택 항목이 있을 때만 뜨는 하단 액션바 -->
+    <div x-show="count > 0" x-cloak
+         class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 bg-neutral-900 text-white rounded-2xl shadow-lg px-4 py-2.5">
+      <span class="text-sm" x-text="count + '개 선택됨'"></span>
+      <button type="submit" formmethod="get" formaction="{{ url_for('posts.new') }}"
+              class="px-3 py-1.5 text-sm font-semibold rounded-xl bg-gradient-to-r from-indigo-500 to-fuchsia-500 hover:opacity-90">
+        ✨ 게시물로 올리기
+      </button>
+      <button type="button" @click="showMove = true"
+              class="px-3 py-1.5 text-sm font-medium rounded-xl border border-white/30 hover:bg-white/10">
+        📦 이동
+      </button>
+    </div>
+
+    <!-- 이동 대상 선택 모달 -->
+    <div x-show="showMove" x-cloak
+         class="fixed inset-0 bg-black/40 flex items-center justify-center z-50" @click.self="showMove = false">
+      <div class="bg-white rounded-2xl p-5 w-80" @click.stop>
+        <p class="text-sm font-semibold mb-3">어디로 옮길까요?</p>
+        <select name="dest" class="w-full rounded-xl border border-neutral-200 px-3 py-2 text-sm mb-4">
+          <option value="">☁️ 내 드라이브 (최상위)</option>
+          {% for p in all_folder_paths %}
+            <option value="{{ p }}" {{ 'selected' if p == current_path else '' }}>📁 {{ p }}</option>
+          {% endfor %}
+        </select>
+        <div class="flex gap-2">
+          <button type="button" @click="showMove = false" class="flex-1 py-2 rounded-xl border border-neutral-200 text-sm">취소</button>
+          <button type="submit" formmethod="post" formaction="{{ url_for('drive.move') }}"
+                  class="flex-1 py-2 rounded-xl bg-neutral-900 text-white text-sm font-medium">이동</button>
+        </div>
+      </div>
+    </div>
+  </form>
+
+</div>
+{% endblock %}

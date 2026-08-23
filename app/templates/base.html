@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko" class="h-full">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}Ollim{% endblock %}</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <script defer src="https://unpkg.com/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="h-full bg-neutral-50 text-neutral-900 antialiased">
+
+  <div class="flex min-h-full">
+
+    <!-- ===== Desktop sidebar ===== -->
+    <aside class="hidden md:flex md:flex-col md:w-60 md:shrink-0 border-r border-neutral-200 bg-white px-4 py-6 sticky top-0 h-screen">
+      <a href="{{ url_for('main.home') }}" class="flex items-center gap-2 px-2 mb-8">
+        <span class="text-2xl">🪄</span>
+        <span class="text-xl font-bold bg-gradient-to-r from-indigo-500 to-fuchsia-500 bg-clip-text text-transparent">Ollim</span>
+      </a>
+
+      <nav class="flex flex-col gap-1 text-[15px]">
+        {% set nav_items = [
+          ('main.home', '🏠', '홈'),
+          ('main.explore', '🔍', '둘러보기'),
+          ('drive.index', '☁️', '내 드라이브'),
+          ('communities.index', '🌐', '커뮤니티'),
+          ('social.index', '👥', '친구'),
+          ('chat.index', '💬', '메시지'),
+          ('achievements.index', '🏆', '업적'),
+        ] %}
+        {% for endpoint, icon, label in nav_items %}
+          {% set is_active = request.endpoint == endpoint %}
+          <a href="{{ url_for(endpoint) }}"
+             class="flex items-center gap-3 px-3 py-2.5 rounded-xl transition
+                    {{ 'bg-indigo-50 text-indigo-600 font-semibold' if is_active else 'text-neutral-600 hover:bg-neutral-100' }}">
+            <span class="text-lg">{{ icon }}</span>
+            <span>{{ label }}</span>
+          </a>
+        {% endfor %}
+
+        <a href="{{ url_for('communities.create') }}"
+           class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-neutral-600 hover:bg-neutral-100 transition">
+          <span class="text-lg">➕</span>
+          <span>커뮤니티 만들기</span>
+        </a>
+      </nav>
+
+      <div class="mt-auto flex flex-col gap-1">
+        <a href="{{ url_for('users.profile', username=current_user.username) }}"
+           class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-neutral-600 hover:bg-neutral-100 transition">
+          <span class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-400 to-fuchsia-400 flex items-center justify-center text-white text-sm font-bold">
+            {{ current_user.display[:1]|upper }}
+          </span>
+          <span class="flex flex-col leading-tight">
+            <span class="font-semibold text-neutral-900">{{ current_user.display }}</span>
+            <span class="text-xs text-neutral-400">Lv.{{ current_user.level }} · {{ current_user.points }}p</span>
+          </span>
+        </a>
+        <a href="{{ url_for('auth.logout') }}" class="px-3 py-2 text-sm text-neutral-400 hover:text-neutral-600">로그아웃</a>
+      </div>
+    </aside>
+
+    <!-- ===== Main column ===== -->
+    <div class="flex-1 min-w-0 pb-20 md:pb-0">
+
+      <!-- Mobile top bar -->
+      <header class="md:hidden sticky top-0 z-20 flex items-center justify-between bg-white/90 backdrop-blur border-b border-neutral-200 px-4 py-3">
+        <a href="{{ url_for('main.home') }}" class="text-lg font-bold bg-gradient-to-r from-indigo-500 to-fuchsia-500 bg-clip-text text-transparent">🪄 Ollim</a>
+        <a href="{{ url_for('users.profile', username=current_user.username) }}"
+           class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-400 to-fuchsia-400 flex items-center justify-center text-white text-xs font-bold">
+          {{ current_user.display[:1]|upper }}
+        </a>
+      </header>
+
+      {% include "_flash.html" %}
+
+      <main class="max-w-3xl mx-auto px-3 sm:px-4 py-4 sm:py-6">
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <!-- ===== Mobile bottom nav ===== -->
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-neutral-200 flex items-center justify-between px-2 py-2"
+       style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom));">
+    {% set mobile_items = [
+      ('main.home', '🏠'),
+      ('communities.index', '🌐'),
+    ] %}
+    {% for endpoint, icon in mobile_items %}
+      <a href="{{ url_for(endpoint) }}" class="flex-1 text-center py-1.5 rounded-lg text-xl {{ 'text-indigo-600' if request.endpoint == endpoint else 'text-neutral-400' }}">{{ icon }}</a>
+    {% endfor %}
+    <a href="{{ url_for('posts.new') }}" class="flex-1 flex justify-center">
+      <span class="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-500 to-fuchsia-500 text-white flex items-center justify-center text-2xl leading-none">+</span>
+    </a>
+    <a href="{{ url_for('chat.index') }}" class="flex-1 text-center py-1.5 rounded-lg text-xl {{ 'text-indigo-600' if request.endpoint == 'chat.index' else 'text-neutral-400' }}">💬</a>
+    <a href="{{ url_for('users.profile', username=current_user.username) }}" class="flex-1 text-center py-1.5 rounded-lg text-xl {{ 'text-indigo-600' if request.endpoint == 'users.profile' else 'text-neutral-400' }}">👤</a>
+  </nav>
+
+</body>
+</html>

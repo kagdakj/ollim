@@ -1,0 +1,16 @@
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="max-w-3xl mx-auto px-3 sm:px-4 pt-3 space-y-2">
+      {% for category, message in messages %}
+        {% set styles = {
+          'success': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+          'error': 'bg-rose-50 text-rose-700 border-rose-200',
+          'info': 'bg-sky-50 text-sky-700 border-sky-200',
+        } %}
+        <div class="text-sm px-4 py-2.5 rounded-xl border {{ styles.get(category, styles['info']) }}">
+          {{ message }}
+        </div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}

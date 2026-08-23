@@ -1,0 +1,26 @@
+/* Tailwind CDN 로는 못 끄는 스크롤바 숨김 등, 소소한 보정용 커스텀 CSS */
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* 캐러셀(여러 장 이미지 게시물) 스냅 스크롤 */
+.carousel-track {
+  scroll-snap-type: x mandatory;
+}
+.carousel-item {
+  scroll-snap-align: center;
+}
+
+[x-cloak] {
+  display: none !important;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Apple SD Gothic Neo",
+    "Noto Sans KR", "Malgun Gothic", sans-serif;
+}

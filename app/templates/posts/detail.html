@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}{{ post.title or '게시물' }} · Ollim{% endblock %}
+
+{% block content %}
+  <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden mb-4">
+    <div class="flex items-center gap-3 px-4 py-3">
+      <a href="{{ url_for('users.profile', username=post.author.username) }}"
+         class="w-9 h-9 rounded-full bg-gradient-to-br from-indigo-400 to-fuchsia-400 flex items-center justify-center text-white text-sm font-bold shrink-0">
+        {{ post.author.display[:1]|upper }}
+      </a>
+      <div class="min-w-0">
+        <a href="{{ url_for('users.profile', username=post.author.username) }}" class="font-semibold text-sm hover:underline">{{ post.author.display }}</a>
+        {% if post.community %}
+          <span class="text-neutral-400 text-sm">·</span>
+          <a href="{{ url_for('communities.detail', slug=post.community.slug) }}" class="text-sm text-indigo-500 hover:underline">{{ post.community.name }}</a>
+        {% endif %}
+        <div class="text-xs text-neutral-400">{{ post.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+      </div>
+    </div>
+
+    {% if post.attachments %}
+      <div class="relative bg-black">
+        <div class="flex overflow-x-auto no-scrollbar carousel-track">
+          {% for att in post.attachments %}
+            <div class="carousel-item w-full shrink-0 flex items-center justify-center" style="aspect-ratio: 1/1;">
+              {% if att.file.is_image %}
+                <img src="{{ url_for('posts.serve_file', file_id=att.file.id) }}" class="max-h-[70vh] w-full object-contain" alt="">
+              {% elif att.file.is_video %}
+                <video src="{{ url_for('posts.serve_file', file_id=att.file.id) }}" class="max-h-[70vh] w-full object-contain" controls></video>
+              {% else %}
+                <div class="text-white text-sm p-10 text-center">📄 {{ att.file.original_name }}</div>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+
+    <div class="px-4 py-4">
+      <div class="flex items-center gap-4">
+        <form method="post" action="{{ url_for('posts.like', post_id=post.id) }}">
+          <button type="submit" class="text-2xl {{ 'text-rose-500' if liked else 'text-neutral-400' }}">
+            {{ '❤️' if liked else '🤍' }}
+          </button>
+        </form>
+        <span class="text-xl text-neutral-400">💬</span>
+        <span class="text-xs text-neutral-400 ml-auto">👁 조회 {{ post.view_count }}</span>
+      </div>
+
+      <p class="mt-2 text-sm font-semibold">{{ post.like_count }}명이 좋아합니다</p>
+
+      {% if post.title %}<h1 class="mt-1 font-bold">{{ post.title }}</h1>{% endif %}
+      {% if post.content %}<p class="mt-1 text-sm text-neutral-600 whitespace-pre-line">{{ post.content }}</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="bg-white border border-neutral-200 rounded-2xl p-4">
+    <h2 class="text-sm font-semibold mb-3">댓글 {{ comments|length }}개</h2>
+
+    <div class="space-y-3 mb-4">
+      {% for c in comments %}
+        <div class="flex gap-2.5">
+          <div class="w-7 h-7 rounded-full bg-gradient-to-br from-indigo-400 to-fuchsia-400 flex items-center justify-center text-white text-xs font-bold shrink-0">
+            {{ c.author.display[:1]|upper }}
+          </div>
+          <div>
+            <span class="text-sm font-semibold">{{ c.author.display }}</span>
+            <span class="text-sm text-neutral-700 ml-1">{{ c.content }}</span>
+            <div class="text-[11px] text-neutral-400">{{ c.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
+          </div>
+        </div>
+      {% else %}
+        <p class="text-sm text-neutral-400">아직 댓글이 없어요. 첫 댓글을 남겨보세요!</p>
+      {% endfor %}
+    </div>
+
+    <form method="post" action="{{ url_for('posts.comment', post_id=post.id) }}" class="flex gap-2">
+      <input type="text" name="content" placeholder="댓글 달기..." required
+             class="flex-1 rounded-xl border border-neutral-200 px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-400">
+      <button type="submit" class="px-4 py-2 text-sm font-semibold rounded-xl bg-neutral-900 text-white">게시</button>
+    </form>
+  </div>
+{% endblock %}
