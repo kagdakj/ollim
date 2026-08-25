@@ -1,30 +1,83 @@
-/* Ollim — minimal, neutral UI. Tailwind CDN handles layout utilities; this file
-   holds the design tokens, icon font wiring, and the handful of custom surfaces
-   Tailwind's CDN build can't express (font import, scrollbar hiding, etc). */
+/* Ollim — 뉴트럴 톤 UI.
+   레이아웃 유틸리티는 Tailwind CDN 이 처리하고, 이 파일은 디자인 토큰과 아이콘 폰트 배선,
+   그리고 Tailwind CDN 빌드로는 표현할 수 없는 표면(surface) 스타일을 담는다.
+
+   색 톤은 그대로 두고(밝은 회색 배경 + 거의 검정에 가까운 잉크), 표면·그림자·간격·타이포만
+   다듬는다. 새 색을 들이는 대신 기존 색의 단계를 늘리는 방향. */
 
 :root {
+  /* --- 색 (기존 톤 유지) --- */
   --bg: #f5f5f7;
   --panel: #ffffff;
   --ink: #1d1d1f;
   --muted: #6e6e73;
   --line: #e5e5ea;
   --accent: #0071e3;
+
+  /* 기존 토큰 사이를 메우는 중간 단계들. 경계선 하나로 버티던 곳에 농도 차를 준다. */
+  --ink-soft: #3a3a3c;
+  --muted-soft: #8e8e93;
+  --line-soft: #f0f0f2;
+  --surface-sunken: #fafafa;
+  --surface-hover: #f5f5f7;
+  --accent-soft: #eaf3fd;
+
+  /* --- 높이(elevation) ---
+     예전에는 그림자가 하나뿐이라 카드가 전부 같은 높이로 보였다. 세 단계로 나눈다. */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.04), 0 12px 32px rgba(0, 0, 0, 0.07);
+  --shadow-lg: 0 4px 8px rgba(0, 0, 0, 0.05), 0 24px 48px rgba(0, 0, 0, 0.1);
+
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+
+  --ease: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* ---------------------------------------------------------------- *
+ * 아이콘 폰트 (Material Symbols)
+ * ---------------------------------------------------------------- */
+
+/* 아이콘은 ligature 로 그려진다. 즉 <span> 안에 "notifications" 라는 **글자**가 들어 있고,
+   폰트가 그걸 그림 하나로 합쳐서 보여준다. 그래서 폰트가 늦게 오거나 못 오면 그 글자가
+   그대로 화면에 뿌려진다 — 사이드바가 "home search cloud public..." 하는 단어 목록이 되고,
+   글자 길이만큼 폭이 밀려서 레이아웃이 통째로 깨진다. (실제로 "몇몇 페이지가 이상하게
+   깨진다"의 큰 원인)
+
+   그래서 (1) 상자 크기를 1em × 1em 으로 못박고 넘치는 글자는 잘라내고,
+   (2) 줄바꿈/자간/대소문자 변환을 막아 부모 스타일이 글자를 흩뜨리지 못하게 하고,
+   (3) flex 안에서 찌그러지지 않도록 shrink 를 끈다. */
 .msr {
   font-family: 'Material Symbols Rounded';
   font-weight: normal;
   font-style: normal;
   line-height: 1;
   display: inline-block;
+  width: 1em;
+  height: 1em;
+  overflow: hidden;
+  flex-shrink: 0;
   vertical-align: middle;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  font-feature-settings: 'liga';
+  -webkit-font-feature-settings: 'liga';
   -webkit-font-smoothing: antialiased;
   font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  transition: font-variation-settings 0.15s var(--ease);
 }
 .msr.filled {
   font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
 }
+
+/* ---------------------------------------------------------------- *
+ * 기본 문서
+ * ---------------------------------------------------------------- */
 
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -41,9 +94,20 @@
 .carousel-item {
   scroll-snap-align: center;
 }
+/* 영상/오디오 위에서는 가로 스냅 스크롤을 잠근다. 안 그러면 재생바를 드래그하려다
+   캐러셀이 옆으로 넘어가서 조작이 거의 불가능하다. */
+.carousel-item video,
+.carousel-item audio,
+.carousel-item iframe {
+  touch-action: auto;
+}
 
 [x-cloak] {
   display: none !important;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -52,38 +116,50 @@ body {
   background: var(--bg);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.011em;
 }
+
+/* 제목은 조금 좁게 — 한글/라틴 모두 밀도가 올라가면서 정돈되어 보인다. */
+h1, h2, h3 {
+  letter-spacing: -0.02em;
+}
+
+/* 사용자가 쓴 글자는 어디서 잘려도 상자를 넘지 않아야 한다.
+   긴 URL·긴 파일명·띄어쓰기 없는 긴 문장이 카드 밖으로 삐져나가 가로 스크롤을 만들던 문제.
+   (한국어는 단어 경계가 드물어서 break-word 만으로는 부족해 anywhere 를 쓴다) */
+.user-text,
+.prose-post,
+.chat-bubble {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* 페이지 전체가 가로로 밀리는 일만은 막는다 (안쪽 요소는 각자 스크롤을 갖는다). */
+body {
+  overflow-x: hidden;
+}
+
+/* 키보드 사용자를 위한 일관된 포커스 표시. 마우스 클릭에는 뜨지 않는다. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* ---------------------------------------------------------------- *
+ * 표면 (surface)
+ * ---------------------------------------------------------------- */
 
 .app-shell {
   border: 1px solid var(--line);
   background: var(--panel);
+  box-shadow: var(--shadow-sm);
 }
 
 .app-sidebar {
   border-right: 1px solid var(--line);
   background: var(--panel);
-}
-
-.nav-item {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.6rem 0.75rem;
-  border-radius: 0.75rem;
-  color: var(--muted);
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.nav-item:hover {
-  background: #f0f0f2;
-  color: var(--ink);
-}
-
-.nav-item.active {
-  background: #ececef;
-  color: var(--ink);
-  font-weight: 600;
 }
 
 .feed-surface {
@@ -94,43 +170,191 @@ body {
 .soft-card {
   background: var(--panel);
   border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+.soft-card:hover {
   box-shadow: var(--shadow);
+  border-color: #dcdce1;
 }
 
-.btn-primary {
+.auth-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+/* 안쪽으로 들어간 느낌의 보조 영역 (빈 상태, 안내 박스 등) */
+.sunken {
+  background: var(--surface-sunken);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius);
+}
+
+/* ---------------------------------------------------------------- *
+ * 내비게이션
+ * ---------------------------------------------------------------- */
+
+.nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  color: var(--muted);
+  font-weight: 500;
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+
+.nav-item:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.nav-item.active {
+  background: #ececef;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* 활성 항목 왼쪽의 작은 표시. 배경색 하나로만 구분하던 때보다 훨씬 눈에 잘 들어온다. */
+.nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: -0.25rem;
+  top: 50%;
+  height: 1.1rem;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--ink);
+  transform: translateY(-50%);
+}
+
+.nav-item.active .msr {
+  font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+}
+
+/* 사이드바 뱃지 (안 읽은 개수) */
+.nav-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  border-radius: 10px;
-  background: var(--ink);
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: #ff3b30;
   color: #fff;
-  font-weight: 600;
-  transition: opacity 0.15s ease;
-}
-.btn-primary:hover {
-  opacity: 0.85;
-}
-.btn-primary:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
+/* ---------------------------------------------------------------- *
+ * 버튼
+ * ---------------------------------------------------------------- */
+
+.btn-primary,
 .btn-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
   border-radius: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease),
+    box-shadow 0.15s var(--ease), transform 0.08s var(--ease), opacity 0.15s var(--ease);
+}
+
+.btn-primary {
+  background: var(--ink);
+  color: #fff;
+  box-shadow: var(--shadow-sm);
+}
+.btn-primary:hover {
+  background: #000;
+}
+/* 누르는 순간 살짝 눌리는 느낌. 터치에서 특히 반응이 있다고 느껴진다. */
+.btn-primary:active,
+.btn-secondary:active {
+  transform: scale(0.975);
+}
+.btn-primary:disabled,
+.btn-secondary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-secondary {
   border: 1px solid var(--line);
   color: var(--ink);
+  background: var(--panel);
   font-weight: 500;
-  background: #fff;
-  transition: background-color 0.15s ease;
 }
 .btn-secondary:hover {
-  background: #f5f5f7;
+  background: var(--surface-hover);
+  border-color: #d8d8dd;
 }
+
+/* 위험한 동작 (삭제 등) */
+.btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 10px;
+  border: 1px solid #f2c9c6;
+  background: #fff;
+  color: #d7382c;
+  font-weight: 500;
+  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+.btn-danger:hover {
+  background: #fdf3f2;
+  border-color: #e9aca6;
+}
+
+/* ---------------------------------------------------------------- *
+ * 입력
+ * ---------------------------------------------------------------- */
+
+/* 폼 요소가 화면마다 제각각이라 통일한다. Tailwind 유틸리티로 지정한 곳은 그대로 이긴다. */
+input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="search"],
+input[type="url"],
+textarea,
+select {
+  background: var(--panel);
+  color: var(--ink);
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted-soft);
+}
+input[type="text"]:focus,
+input[type="email"]:focus,
+input[type="password"]:focus,
+input[type="search"]:focus,
+input[type="url"]:focus,
+textarea:focus,
+select:focus {
+  outline: none;
+  border-color: #c7c7cc;
+  box-shadow: 0 0 0 3px rgba(0, 0, 0, 0.05);
+}
+
+/* ---------------------------------------------------------------- *
+ * 모바일 탭바
+ * ---------------------------------------------------------------- */
 
 .mobile-tab {
   display: flex;
@@ -140,46 +364,113 @@ body {
   align-items: center;
   gap: 0.1rem;
   padding: 0.3rem 0.1rem;
-  color: #9a9aa0;
+  color: var(--muted-soft);
   font-size: 0.65rem;
   font-weight: 500;
+  transition: color 0.15s var(--ease);
 }
-.mobile-tab.active { color: var(--ink); }
-.mobile-create { color: var(--ink); }
+.mobile-tab.active {
+  color: var(--ink);
+}
+.mobile-tab.active .msr {
+  font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+}
+.mobile-create {
+  color: var(--ink);
+}
 
 @media (max-width: 767px) {
-  body { overscroll-behavior-y: none; }
-  button, a, input, select, textarea { touch-action: manipulation; }
+  body {
+    overscroll-behavior-y: none;
+  }
+  button, a, input, select, textarea {
+    touch-action: manipulation;
+  }
   .app-shell, .feed-surface {
     border-right: 0;
     border-left: 0;
     border-radius: 0;
   }
-  .feed-surface { box-shadow: none; }
+  .feed-surface {
+    box-shadow: none;
+  }
 }
 
-.auth-panel {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  box-shadow: var(--shadow);
-}
+/* ---------------------------------------------------------------- *
+ * 아바타
+ * ---------------------------------------------------------------- */
 
 .avatar {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: var(--ink);
+  /* 단색보다 아주 옅은 그라데이션이 사진이 없는 계정에서도 덜 밋밋해 보인다. */
+  background: linear-gradient(140deg, #3a3a3c, #1d1d1f);
   color: #fff;
   font-weight: 600;
   flex-shrink: 0;
+  overflow: hidden;
+  user-select: none;
+  /* 흰 배경 위에 얹혔을 때 경계가 또렷하도록 아주 얇은 안쪽 테두리 */
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
 }
 
+/* 프로필 배너 위로 아바타가 걸쳐 올라올 때 배경과 분리해주는 흰 테두리 */
+.avatar-ring {
+  box-shadow: 0 0 0 3px var(--panel), inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+}
+
+/* ---------------------------------------------------------------- *
+ * 피드 / 게시물
+ * ---------------------------------------------------------------- */
+
 .feed-grid-card {
-  transition: opacity 0.15s ease;
+  transition: opacity 0.15s var(--ease), transform 0.15s var(--ease);
 }
 .feed-grid-card:hover {
   opacity: 0.92;
+}
+
+/* 프로필 그리드 썸네일 */
+.grid-tile {
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--surface-hover);
+  transition: transform 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+.grid-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+}
+
+/* 게시물 액션 버튼 (좋아요/댓글/보내기) */
+.post-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  padding: 0.35rem;
+  color: var(--muted-soft);
+  transition: color 0.15s var(--ease), background-color 0.15s var(--ease), transform 0.1s var(--ease);
+}
+.post-action:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+.post-action:active {
+  transform: scale(0.9);
+}
+.post-action.is-liked {
+  color: #ff3b30;
+}
+.post-action.is-liked:hover {
+  color: #ff3b30;
+}
+
+/* 알림함에서 "이번에 새로 본" 항목 */
+.notification-unread {
+  background: var(--accent-soft);
 }
 
 /* 더블탭 좋아요 하트 애니메이션 */
@@ -188,11 +479,14 @@ body {
   top: 50%;
   left: 50%;
   font-size: 84px;
+  width: 1em;
+  height: 1em;
   color: #fff;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
   transform: translate(-50%, -50%) scale(0.6);
-  animation: heart-burst 0.7s ease forwards;
+  animation: heart-burst 0.7s var(--ease) forwards;
   pointer-events: none;
+  z-index: 20;
 }
 @keyframes heart-burst {
   0% {
@@ -215,19 +509,75 @@ body {
   }
 }
 
-/* 드라이브: 드래그 중 드롭 대상 강조 */
+/* ---------------------------------------------------------------- *
+ * 채팅
+ * ---------------------------------------------------------------- */
+
+/* 대화창 높이. 예전에는 calc(100vh - 160px) 로 고정이라 모바일에서 입력줄이 하단 탭바 밑으로
+   내려가 가려졌다. dvh 는 주소창이 접히고 펴지는 것까지 따라가고, 하단 탭바/노치 높이는
+   safe-area 로 뺀다. */
+.chat-window {
+  height: calc(100vh - 15rem);
+  height: calc(100dvh - 15rem);
+  min-height: 22rem;
+}
+@media (max-width: 767px) {
+  .chat-window {
+    height: calc(100dvh - 11rem - env(safe-area-inset-bottom));
+    min-height: 18rem;
+  }
+}
+
+.chat-bubble {
+  max-width: min(70%, 34rem);
+  padding: 0.5rem 0.875rem;
+  border-radius: 1.125rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.chat-bubble-mine {
+  background: var(--ink);
+  color: #fff;
+  border-bottom-right-radius: 0.375rem;
+}
+.chat-bubble-theirs {
+  background: var(--surface-hover);
+  color: var(--ink);
+  border-bottom-left-radius: 0.375rem;
+}
+
+/* ---------------------------------------------------------------- *
+ * 드라이브
+ * ---------------------------------------------------------------- */
+
 .drop-target-active {
   outline: 2px dashed var(--accent);
   outline-offset: 2px;
-  background: #eef6ff;
+  background: var(--accent-soft);
 }
 .drive-dropzone-active {
   outline: 2px dashed var(--accent);
   outline-offset: -2px;
-  background: #eef6ff;
+  background: var(--accent-soft);
 }
 
-/* 게시물 본문 마크다운 렌더링 결과 스타일 */
+.drive-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  overflow: hidden;
+  transition: border-color 0.15s var(--ease), box-shadow 0.15s var(--ease), transform 0.15s var(--ease);
+}
+.drive-card:hover {
+  border-color: #d8d8dd;
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+
+/* ---------------------------------------------------------------- *
+ * 게시물 본문 마크다운
+ * ---------------------------------------------------------------- */
+
 .prose-post p {
   margin: 0 0 0.5em;
   white-space: pre-line;
@@ -247,28 +597,31 @@ body {
 .prose-post strong { font-weight: 600; color: #171717; }
 .prose-post em { font-style: italic; }
 .prose-post code {
-  background: #f1f1f1;
-  border-radius: 4px;
+  background: var(--surface-hover);
+  border: 1px solid var(--line-soft);
+  border-radius: 5px;
   padding: 0.1em 0.35em;
   font-size: 0.9em;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .prose-post pre {
-  background: #f1f1f1;
-  border-radius: 8px;
-  padding: 0.6em 0.8em;
+  background: var(--surface-hover);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  padding: 0.7em 0.9em;
   overflow-x: auto;
   margin: 0.5em 0;
 }
 .prose-post pre code {
   background: none;
+  border: 0;
   padding: 0;
 }
 .prose-post blockquote {
-  border-left: 3px solid #d4d4d4;
-  color: #6b6b6b;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
   margin: 0.5em 0;
-  padding-left: 0.75em;
+  padding: 0.1em 0 0.1em 0.75em;
 }
 .prose-post ul, .prose-post ol {
   margin: 0.3em 0 0.5em;
@@ -277,6 +630,33 @@ body {
 .prose-post ul { list-style: disc; }
 .prose-post ol { list-style: decimal; }
 .prose-post a {
-  color: #2563eb;
+  color: #0b62c4;
   text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: rgba(11, 98, 196, 0.35);
+  transition: text-decoration-color 0.15s var(--ease);
+}
+.prose-post a:hover {
+  text-decoration-color: currentColor;
+}
+.prose-post img,
+.prose-post video {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+}
+
+/* ---------------------------------------------------------------- *
+ * 접근성
+ * ---------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

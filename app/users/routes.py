@@ -118,7 +118,9 @@ def _apply_avatar_field(profile_user, prefix, allowed_check, folder_name):
         if not upload or not upload.filename:
             return
         storage_path, size, checksum = drive_services.save_upload(upload, profile_user.username, folder_name)
-        mime_type = upload.mimetype or drive_services.guess_mime(upload.filename)
+        # 확장자 우선. 브라우저가 octet-stream 을 보내면 프로필 영상이 영상으로 인식되지 않아
+        # allowed_check 에서 그대로 거절당한다.
+        mime_type = drive_services.guess_mime(upload.filename, upload.mimetype)
         file = File(owner_id=profile_user.id, storage_path=storage_path, mime_type=mime_type, size=size, checksum=checksum)
         db.session.add(file)
         db.session.flush()

@@ -94,7 +94,9 @@ def new():
             for f in quick_files:
                 storage_path, size, checksum = drive_services.save_upload(f, current_user.username, "")
                 written_paths.append(storage_path)
-                mime_type = f.mimetype or drive_services.guess_mime(f.filename)
+                # 확장자를 우선한다. 브라우저는 .m4a/.flac 같은 걸 octet-stream 으로 보내는데,
+                # 그대로 저장하면 음악을 올려도 게시물에서 플레이어가 안 뜬다.
+                mime_type = drive_services.guess_mime(f.filename, f.mimetype)
                 new_file = File(
                     owner_id=current_user.id,
                     storage_path=storage_path,

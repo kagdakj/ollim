@@ -42,7 +42,7 @@
           {% set is_active = request.endpoint == endpoint %}
           <a href="{{ url_for(endpoint) }}" class="nav-item {{ 'active' if is_active else '' }}">
             {{ icons.icon(icon_name, size=20) }}
-            <span>{{ label }}</span>
+            <span class="truncate">{{ label }}</span>
           </a>
         {% endfor %}
 
@@ -50,14 +50,14 @@
         <a href="{{ url_for('chat.index') }}" class="nav-item {{ 'active' if request.endpoint and request.endpoint.startswith('chat.') else '' }}">
           {{ icons.icon('chat_bubble', size=20) }}
           <span class="flex-1">메시지</span>
-          {% if unread_msg %}<span class="text-xs font-semibold text-white bg-red-500 rounded-full px-1.5 py-0.5 leading-none">{{ unread_msg }}</span>{% endif %}
+          {% if unread_msg %}<span class="nav-badge">{{ unread_msg if unread_msg < 100 else "99+" }}</span>{% endif %}
         </a>
 
         {% set unread = unread_notification_count() %}
         <a href="{{ url_for('social.notifications') }}" class="nav-item {{ 'active' if request.endpoint == 'social.notifications' else '' }}">
           {{ icons.icon('notifications', size=20) }}
           <span class="flex-1">알림</span>
-          {% if unread %}<span class="text-xs font-semibold text-white bg-red-500 rounded-full px-1.5 py-0.5 leading-none">{{ unread }}</span>{% endif %}
+          {% if unread %}<span class="nav-badge">{{ unread if unread < 100 else "99+" }}</span>{% endif %}
         </a>
 
         <a href="{{ url_for('communities.create') }}" class="nav-item mt-1">
@@ -176,9 +176,9 @@
                 <template x-if="!c.author_profile_video_url && !c.author_avatar_url">
                   <div class="avatar h-7 w-7 text-xs shrink-0" x-text="c.author_initial"></div>
                 </template>
-                <div class="min-w-0">
-                  <span class="text-sm font-semibold" x-text="c.author_display"></span>
-                  <span class="ml-1 text-sm text-neutral-700" x-text="c.content"></span>
+                <div class="min-w-0 flex-1">
+                  <span class="user-text text-sm font-semibold" x-text="c.author_display"></span>
+                  <span class="user-text ml-1 text-sm text-neutral-700" x-text="c.content"></span>
                   <div class="text-[11px] text-neutral-400" x-text="c.created_at"></div>
                 </div>
               </div>
@@ -326,8 +326,8 @@
       document.querySelectorAll(`[data-post-id="${postId}"] [data-like-btn]`).forEach((btn) => {
         const icon = btn.querySelector(".msr");
         if (icon) icon.classList.toggle("filled", liked);
-        btn.classList.toggle("text-red-500", liked);
-        btn.classList.toggle("text-neutral-400", !liked);
+        // 색은 .post-action.is-liked 가 담당한다 (예전엔 여기서 유틸리티 클래스를 직접 갈아끼웠다).
+        btn.classList.toggle("is-liked", liked);
       });
       document.querySelectorAll(`[data-post-id="${postId}"] [data-like-count]`).forEach((el) => {
         el.textContent = count;
@@ -363,9 +363,19 @@
     };
 
     // 이미지 위 더블탭 감지 (모바일 터치 + 데스크톱 더블클릭 공용)
+    //
+    // 영상/음악 플레이어 위에서는 동작하면 안 된다. 재생·일시정지를 두 번 누르거나 재생바를
+    // 두 번 클릭하는 건 아주 흔한 조작인데, 그게 전부 "좋아요"로 새어 들어가고 있었다.
+    // (게다가 하트 애니메이션이 플레이어를 덮어버린다)
+    const NO_DOUBLETAP = "video, audio, iframe, a, button, [controls]";
+
     Ollim.bindDoubleTap = function (el, postId) {
       let lastTap = 0;
-      el.addEventListener("click", () => {
+      el.addEventListener("click", (event) => {
+        if (event.target.closest(NO_DOUBLETAP)) {
+          lastTap = 0;
+          return;
+        }
         const now = Date.now();
         if (now - lastTap < 350) {
           Ollim.doubleTapLike(el, postId);
@@ -402,12 +412,13 @@
             author.className = "text-sm font-semibold";
             author.textContent = data.comment.author_display;
             const contentSpan = document.createElement("span");
-            contentSpan.className = "text-sm text-neutral-700 ml-1";
+            contentSpan.className = "user-text text-sm text-neutral-700 ml-1";
             contentSpan.textContent = data.comment.content;
             const time = document.createElement("div");
             time.className = "text-[11px] text-neutral-400";
             time.textContent = data.comment.created_at;
 
+            body2.className = "min-w-0 flex-1";
             body2.append(author, contentSpan, time);
             row.append(avatar, body2);
             list.appendChild(row);

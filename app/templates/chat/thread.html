@@ -4,12 +4,12 @@
 {% block title %}{{ other.display if other else '대화' }} · 메시지 · Ollim{% endblock %}
 
 {% block content %}
-  <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden flex flex-col" style="height: calc(100vh - 160px);">
+  <div class="soft-card chat-window overflow-hidden flex flex-col">
     <div class="px-5 py-3.5 border-b border-neutral-100 flex items-center gap-3">
       <a href="{{ url_for('chat.index') }}" class="text-neutral-400 hover:text-neutral-700">{{ icons.icon('arrow_back', size=20) }}</a>
       {% if other %}
         <a href="{{ url_for('users.profile', username=other.username) }}">{{ avatar_macro.render(other, 'avatar w-9 h-9 text-sm shrink-0') }}</a>
-        <a href="{{ url_for('users.profile', username=other.username) }}" class="font-medium text-neutral-900 hover:underline">{{ other.display }}</a>
+        <a href="{{ url_for('users.profile', username=other.username) }}" class="min-w-0 truncate font-medium text-neutral-900 hover:underline">{{ other.display }}</a>
       {% else %}
         <span class="font-medium text-neutral-900">대화</span>
       {% endif %}
@@ -20,7 +20,7 @@
       {% for m in messages %}
         {% set mine = m.sender_id == current_user.id %}
         <div class="flex {{ 'justify-end' if mine else 'justify-start' }}" data-message-id="{{ m.id }}">
-          <div class="max-w-[70%] px-3.5 py-2 rounded-2xl text-sm {{ 'bg-neutral-900 text-white' if mine else 'bg-neutral-100 text-neutral-900' }}">
+          <div class="chat-bubble {{ 'chat-bubble-mine' if mine else 'chat-bubble-theirs' }}">
             {{ m.content }}
           </div>
         </div>
@@ -54,8 +54,7 @@
         row.className = 'flex ' + (m.mine ? 'justify-end' : 'justify-start');
         row.setAttribute('data-message-id', m.id);
         var bubble = document.createElement('div');
-        bubble.className = 'max-w-[70%] px-3.5 py-2 rounded-2xl text-sm ' +
-          (m.mine ? 'bg-neutral-900 text-white' : 'bg-neutral-100 text-neutral-900');
+        bubble.className = 'chat-bubble ' + (m.mine ? 'chat-bubble-mine' : 'chat-bubble-theirs');
         // 서버 문자열은 textContent 로만 넣는다. innerHTML 이면 메시지가 곧 HTML 주입 통로가 된다.
         bubble.textContent = m.content;
         row.appendChild(bubble);

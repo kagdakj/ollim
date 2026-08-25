@@ -11,7 +11,7 @@
       </div>
     {% endif %}
     <div class="p-5">
-    <div class="flex items-center gap-4">
+    <div class="flex flex-wrap items-center gap-4">
       <div class="avatar w-14 h-14 text-xl shrink-0 overflow-hidden">
         {% if community.icon_file %}
           <img src="{{ url_for('communities.icon', slug=community.slug) }}" class="w-full h-full object-cover" alt="">
@@ -19,11 +19,11 @@
           {{ community.name[:1]|upper }}
         {% endif %}
       </div>
-      <div class="min-w-0 flex-1">
-        <h1 class="text-lg font-semibold text-neutral-900">{{ community.name }}</h1>
+      <div class="min-w-0 flex-1 basis-40">
+        <h1 class="user-text text-lg font-semibold text-neutral-900">{{ community.name }}</h1>
         <p class="text-sm text-neutral-400">c/{{ community.slug }} · 멤버 {{ community.member_count }}명</p>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex flex-wrap items-center gap-2">
         {% if can_manage_members %}
           <a href="{{ url_for('communities.join_requests', slug=community.slug) }}" class="btn-secondary px-3 py-2 text-sm relative">
             가입 요청
@@ -50,7 +50,7 @@
       </div>
     </div>
     {% if community.description %}
-      <p class="text-sm text-neutral-600 mt-3">{{ community.description }}</p>
+      <p class="user-text text-sm text-neutral-600 mt-3">{{ community.description }}</p>
     {% endif %}
     </div>
   </div>
@@ -58,7 +58,7 @@
   <!-- Mobile folder chips (가로 스크롤) -->
   <div class="md:hidden flex gap-2 mb-4 overflow-x-auto no-scrollbar">
     <a href="{{ url_for('communities.detail', slug=community.slug) }}"
-       class="shrink-0 px-3.5 py-1.5 rounded-full text-sm font-medium border {{ 'bg-neutral-900 text-white border-neutral-900' if not active_folder else 'border-neutral-200 text-neutral-600' }}">
+       class="shrink-0 whitespace-nowrap px-3.5 py-1.5 rounded-full text-sm font-medium border {{ 'bg-neutral-900 text-white border-neutral-900' if not active_folder else 'border-neutral-200 text-neutral-600' }}">
       전체
     </a>
     {% for f in folders %}

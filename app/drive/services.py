@@ -101,6 +101,23 @@ def safe_upload_name(raw: str) -> str:
     return _truncate_name(name)
 
 
+def safe_folder_path(raw: str) -> str:
+    """폴더 경로 문자열(예: "여행/2024/제주")을 실제로 만들어도 안전한 경로로 다듬는다.
+
+    폴더째로 업로드할 때 각 조각의 이름은 사용자 컴퓨터에서 그대로 넘어온다. 그중에는
+    ".git", "_thumbs", "CON", "이름 끝에 점." 처럼 우리가 만들면 안 되거나 만들어도 목록에
+    보이지 않는 이름이 섞여 있다. 파일명과 같은 규칙(safe_upload_name)으로 조각마다 교정한다.
+    거절하지 않고 교정하는 이유도 같다 — 폴더 하나가 이상하다고 업로드 전체를 실패시킬 순 없다.
+    """
+    segments = []
+    for segment in (raw or "").replace("\\", "/").split("/"):
+        segment = segment.strip()
+        if not segment or segment in (".", ".."):
+            continue
+        segments.append(safe_upload_name(segment))
+    return "/".join(segments)
+
+
 def _safe_join(root: str, rel_path: str) -> str:
     """root 밖으로 못 나가게 막으면서 경로를 합친다."""
     rel_path = (rel_path or "").strip("/")
@@ -278,8 +295,50 @@ def move_into(username: str, rel_path: str, dest_rel_dir: str) -> str:
     return relative_to_storage_root(target)
 
 
+# 브라우저/OS 가 타입을 모를 때 보내는 값들. 이게 오면 확장자로 다시 판단한다.
+_GENERIC_MIME_TYPES = {
+    "",
+    "application/octet-stream",
+    "binary/octet-stream",
+    "application/x-download",
+    "application/unknown",
+    "content/unknown",
+}
+
+# mimetypes 는 리눅스에서는 /etc/mime.types, 윈도우에서는 레지스트리를 읽는다. 즉 같은 코드가
+# 서버마다 다른 답을 낸다. 재생 여부(is_audio/is_video)가 여기에 걸려 있어서, 미디어 확장자만은
+# OS 에 맡기지 않고 직접 못박아 둔다.
+_MEDIA_MIME_TYPES = {
+    ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".flac": "audio/flac",
+    ".wav": "audio/wav", ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg",
+    ".weba": "audio/webm", ".wma": "audio/x-ms-wma",
+    ".mp4": "video/mp4", ".m4v": "video/mp4", ".webm": "video/webm", ".ogv": "video/ogg",
+    ".mov": "video/quicktime", ".mkv": "video/x-matroska", ".avi": "video/x-msvideo",
+    ".3gp": "video/3gpp", ".wmv": "video/x-ms-asf", ".flv": "video/x-flv",
+    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif",
+    ".webp": "image/webp", ".avif": "image/avif", ".heic": "image/heic", ".heif": "image/heif",
+    ".bmp": "image/bmp", ".svg": "image/svg+xml",
+}
+
+
 def guess_mime(filename: str, provided: str | None = None) -> str | None:
-    return provided or mimetypes.guess_type(filename)[0]
+    """파일의 MIME 타입을 정한다. 확장자를 브라우저가 준 값보다 우선한다.
+
+    예전에는 브라우저가 준 값을 무조건 먼저 썼는데, 브라우저는 자기가 모르는 형식(.flac, .m4a,
+    .mkv, 윈도우에서는 종종 .mp3 까지)에 대해 application/octet-stream 을 보낸다.
+    그러면 File.is_audio / is_video 가 False 가 되어, 음악·동영상을 올려도 플레이어 대신
+    "다운로드" 카드만 나왔다. 우리가 아는 확장자면 확장자를 믿는 게 언제나 더 정확하다.
+    """
+    extension = os.path.splitext(filename or "")[1].lower()
+
+    known = _MEDIA_MIME_TYPES.get(extension)
+    if known:
+        return known
+
+    if provided and provided.strip().lower() not in _GENERIC_MIME_TYPES:
+        return provided
+
+    return mimetypes.guess_type(filename or "")[0] or (provided or None)
 
 
 def absolute_path(relative_path: str) -> str:

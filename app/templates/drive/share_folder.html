@@ -4,7 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ link.folder_path or '공유 폴더' }} · Ollim 공유</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=block" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
   <script>
     // 이 화면은 base.html 을 상속하지 않는다. 업로더가 CSRF 토큰을 여기서 찾는다.
     window.Ollim = { csrfToken: "{{ csrf_token() }}" };
@@ -37,10 +41,17 @@
     {% endif %}
 
     {% if link.permission == 'editor' %}
-      <label class="mb-6 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-neutral-300 py-6 text-sm text-neutral-500 transition hover:border-neutral-400">
-        {{ icons.icon('upload', size=20) }} 여기를 눌러 파일 올리기
-        <input type="file" multiple class="hidden" id="share-file-input">
-      </label>
+      <div id="share-dropzone" class="mb-6 rounded-xl border-2 border-dashed border-neutral-300 p-4 transition hover:border-neutral-400">
+        <label class="flex w-full cursor-pointer items-center justify-center gap-2 py-3 text-sm text-neutral-500">
+          {{ icons.icon('upload', size=20) }} 여기를 눌러 파일 올리기
+          <input type="file" multiple class="hidden" id="share-file-input">
+        </label>
+        <label class="flex w-full cursor-pointer items-center justify-center gap-1.5 text-xs text-neutral-400 transition hover:text-neutral-700">
+          {{ icons.icon('folder', size=16) }} 폴더를 통째로 올리기
+          <input type="file" multiple webkitdirectory directory class="hidden" id="share-folder-input">
+        </label>
+        <p class="mt-2 text-center text-xs text-neutral-400">파일이나 폴더를 이 상자로 끌어다 놓아도 돼요.</p>
+      </div>
     {% endif %}
 
     {% if not subfolders and not files %}
@@ -81,11 +92,36 @@
         // 여기서도 파일을 한 장씩 따로 올린다. 예전처럼 한 요청에 몰아 담으면
         // 여러 장 고른 것만으로 용량 상한에 걸려 413 이 났다.
         window.OllimUpload.configure({ url: "{{ url_for('share.upload_shared', token=link.token) }}", path: "" });
-        const picker = document.getElementById("share-file-input");
-        picker.addEventListener("change", () => {
-          window.OllimUpload.add(picker.files);
-          picker.value = "";
+        // 파일 선택 / 폴더 선택 둘 다 같은 업로더로. 폴더는 webkitRelativePath 가 실려 와서
+        // 공유된 폴더 아래에 같은 구조가 그대로 만들어진다.
+        ["share-file-input", "share-folder-input"].forEach((id) => {
+          const picker = document.getElementById(id);
+          if (!picker) return;
+          picker.addEventListener("change", () => {
+            window.OllimUpload.add(picker.files);
+            picker.value = "";
+          });
         });
+
+        // 끌어다 놓기 (폴더째도 가능)
+        const zone = document.getElementById("share-dropzone");
+        if (zone) {
+          ["dragenter", "dragover"].forEach(function (type) {
+            zone.addEventListener(type, function (e) {
+              e.preventDefault();
+              zone.classList.add("drop-target-active");
+            });
+          });
+          ["dragleave", "drop"].forEach(function (type) {
+            zone.addEventListener(type, function () {
+              zone.classList.remove("drop-target-active");
+            });
+          });
+          zone.addEventListener("drop", function (e) {
+            e.preventDefault();
+            window.OllimUpload.addDropped(e.dataTransfer, "");
+          });
+        }
       });
     </script>
   {% endif %}

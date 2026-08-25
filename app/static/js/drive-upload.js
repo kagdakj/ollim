@@ -156,7 +156,7 @@
       xhr.setRequestHeader("X-CSRFToken", window.Ollim.csrfToken);
     }
 
-    state.inFlight[item.id] = { name: item.name, percent: 0 };
+    state.inFlight[item.id] = { name: item.label || item.name, percent: 0 };
     state.inFlightCount += 1;
 
     xhr.upload.onprogress = function (event) {
@@ -255,37 +255,150 @@
     pump();
   }
 
-  function add(files, pathOverride) {
-    var list = Array.prototype.slice.call(files || []);
-    if (!list.length || !config.url) return;
-
+  function resetCounters() {
     // 새 업로드를 시작하는 시점(직전 회차가 끝나 있으면)에는 지난 결과를 지운다.
-    if (!state.running) {
-      state.total = 0;
-      state.completed = 0;
-      state.stored = 0;
-      state.duplicates = 0;
-      state.failures = [];
-      if (panel) {
-        el.title.textContent = "업로드 중";
-        el.summary.classList.add("hidden");
-      }
+    state.total = 0;
+    state.completed = 0;
+    state.stored = 0;
+    state.duplicates = 0;
+    state.failures = [];
+    if (panel) {
+      el.title.textContent = "업로드 중";
+      el.summary.classList.add("hidden");
     }
+  }
 
-    list.forEach(function (file) {
-      state.queue.push({
-        id: nextId++,
-        file: file,
-        name: file.name || "file",
-        path: pathOverride === undefined ? config.path : pathOverride,
-      });
-      state.total += 1;
+  function joinPath(base, sub) {
+    if (!base) return sub || "";
+    if (!sub) return base;
+    return base + "/" + sub;
+  }
+
+  /**
+   * 큐에 올릴 항목을 만든다.
+   *
+   * subDir 는 "고른 폴더 안에서의 상대 폴더 경로"다. 폴더를 통째로 올리면 파일마다 이게 달라서,
+   * 서버는 목적지 폴더 아래에 같은 구조를 그대로 다시 만든다 (save_upload 가 makedirs 한다).
+   */
+  function enqueue(file, destPath, subDir, label) {
+    state.queue.push({
+      id: nextId++,
+      file: file,
+      name: file.name || "file",
+      label: label || file.name || "file",
+      path: joinPath(destPath === undefined ? config.path : destPath, subDir),
     });
+    state.total += 1;
+  }
 
+  function start() {
     state.running = true;
     show();
     render();
     pump();
+  }
+
+  function add(files, pathOverride) {
+    var list = Array.prototype.slice.call(files || []);
+    if (!list.length || !config.url) return;
+
+    if (!state.running) resetCounters();
+
+    list.forEach(function (file) {
+      // <input webkitdirectory> 로 고른 파일은 "폴더명/하위/파일.jpg" 형태의 상대 경로를 들고 온다.
+      // 그 경로를 그대로 살려야 내 컴퓨터의 폴더 구조가 드라이브에도 똑같이 만들어진다.
+      var relative = file.webkitRelativePath || "";
+      var subDir = relative ? relative.split("/").slice(0, -1).join("/") : "";
+      enqueue(file, pathOverride, subDir, relative || file.name);
+    });
+
+    start();
+  }
+
+  // --- 폴더째 끌어다 놓기 ---
+  //
+  // DataTransfer.files 에는 폴더가 이름만 있는 빈 항목으로 들어와서, 그것만 보면 폴더를 끌어와도
+  // 아무것도 안 올라간다. 폴더 안을 실제로 읽으려면 webkitGetAsEntry() 로 얻은 FileSystemEntry 를
+  // 재귀적으로 훑어야 한다.
+
+  function readAllEntries(reader) {
+    // readEntries 는 한 번에 최대 100개만 준다. 빈 배열이 나올 때까지 반복해야 전부 읽힌다.
+    return new Promise(function (resolve, reject) {
+      var all = [];
+      (function next() {
+        reader.readEntries(function (batch) {
+          if (!batch.length) return resolve(all);
+          all = all.concat(batch);
+          next();
+        }, reject);
+      })();
+    });
+  }
+
+  function walkEntry(entry, prefix, out) {
+    if (!entry) return Promise.resolve();
+
+    if (entry.isFile) {
+      return new Promise(function (resolve) {
+        entry.file(function (file) {
+          out.push({ file: file, subDir: prefix });
+          resolve();
+        }, resolve); // 읽을 수 없는 파일 하나 때문에 나머지가 멈추면 안 된다.
+      });
+    }
+
+    if (entry.isDirectory) {
+      var childPrefix = prefix ? prefix + "/" + entry.name : entry.name;
+      return readAllEntries(entry.createReader())
+        .then(function (children) {
+          return children.reduce(function (chain, child) {
+            return chain.then(function () { return walkEntry(child, childPrefix, out); });
+          }, Promise.resolve());
+        })
+        .catch(function () {});
+    }
+
+    return Promise.resolve();
+  }
+
+  /**
+   * 끌어다 놓은 것(파일/폴더 섞여 있어도 됨)을 전부 큐에 넣는다.
+   * 폴더 구조는 그대로 유지된다.
+   */
+  function addDropped(dataTransfer, destPath) {
+    if (!config.url || !dataTransfer) return;
+
+    var items = dataTransfer.items;
+    var entries = [];
+    if (items && items.length && typeof items[0].webkitGetAsEntry === "function") {
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].kind !== "file") continue;
+        var entry = items[i].webkitGetAsEntry();
+        if (entry) entries.push(entry);
+      }
+    }
+
+    // 폴더를 읽을 수 없는 환경이면 예전처럼 파일 목록만 올린다.
+    if (!entries.length) {
+      add(dataTransfer.files, destPath);
+      return;
+    }
+
+    var collected = [];
+    entries
+      .reduce(function (chain, entry) {
+        // 최상위 파일은 접두어 없이, 최상위 폴더는 자기 이름부터 경로가 시작된다.
+        return chain.then(function () { return walkEntry(entry, "", collected); });
+      }, Promise.resolve())
+      .then(function () {
+        if (!collected.length) return;
+        if (!state.running) resetCounters();
+        collected.forEach(function (item) {
+          enqueue(item.file, destPath, item.subDir,
+                  item.subDir ? item.subDir + "/" + item.file.name : item.file.name);
+        });
+        start();
+      });
   }
 
   // --- 붙여넣기 업로드 ---
@@ -317,25 +430,14 @@
     if (!files.length) return;
 
     event.preventDefault();
-    files.forEach(function (file, index) {
-      state.queue.push({
-        id: nextId++,
-        file: file,
-        name: file.name && file.name !== "image.png" ? file.name : timestampName(file),
-        path: config.path,
-      });
+    if (!state.running) resetCounters();
+    files.forEach(function (file) {
+      // 클립보드 이미지는 전부 이름이 "image.png" 라 목록에서 구분이 안 된다. 시각을 붙여준다.
+      var name = file.name && file.name !== "image.png" ? file.name : timestampName(file);
+      state.queue.push({ id: nextId++, file: file, name: name, label: name, path: config.path });
       state.total += 1;
-      if (index === 0 && !state.running) {
-        state.completed = 0;
-        state.stored = 0;
-        state.duplicates = 0;
-        state.failures = [];
-      }
     });
-    state.running = true;
-    show();
-    render();
-    pump();
+    start();
   });
 
   window.addEventListener("beforeunload", function (event) {
@@ -352,5 +454,6 @@
       config[key] = value;
     },
     add: add,
+    addDropped: addDropped,
   };
 })();

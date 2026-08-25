@@ -237,7 +237,10 @@ def upload():
     다만 자바스크립트가 꺼져 있거나 예전 폼으로 들어오는 경우도 있어서 여러 개를 한 번에
     받는 것도 그대로 지원한다. XHR 이면 JSON, 아니면 기존처럼 flash + redirect.
     """
-    rel_dir = request.form.get("path", "")
+    # 폴더째 올릴 때는 파일마다 "지금 보고 있는 폴더 + 그 폴더 안에서의 상대 경로"가 온다.
+    # 이 값은 사용자 컴퓨터의 폴더 이름에서 그대로 만들어지므로, 실제로 만들어도 되는
+    # 이름인지 조각마다 교정한다. (경로 탈출은 그 뒤 user_abs_path 가 한 번 더 막는다)
+    rel_dir = services.safe_folder_path(request.form.get("path", ""))
     strip_metadata = request.form.get("strip_metadata", "1") != "0"
     skip_duplicates = request.form.get("skip_duplicates", "1") != "0"
 
@@ -713,8 +716,14 @@ def upload_shared(token):
     if not link.is_folder_link or link.permission != "editor":
         abort(403)
 
+    # 공유 링크로도 폴더를 통째로 올릴 수 있다. 다만 목적지는 언제나 링크가 가리키는 폴더 아래여야
+    # 하므로, 요청이 준 하위 경로는 교정한 뒤 링크 폴더에 이어 붙인다.
+    subdir = services.safe_folder_path(request.form.get("path", ""))
+    base = link.folder_path or ""
+    rel_dir = f"{base}/{subdir}" if base and subdir else (subdir or base)
+
     results = [
-        uploads.store_upload(f, link.owner_id, link.owner.username, link.folder_path or "")
+        uploads.store_upload(f, link.owner_id, link.owner.username, rel_dir)
         for f in request.files.getlist("files")
     ]
     summary = uploads.summarize(results)

@@ -23,14 +23,43 @@ _INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
 _BOLD_RE = re.compile(r"\*\*([^\*\n]+)\*\*")
 _ITALIC_RE = re.compile(r"(?<!\*)\*([^\*\n]+)\*(?!\*)")
 _LINK_RE = re.compile(r"\[([^\]\n]+)\]\((https?://[^\s)]+)\)")
+# 본문에 그냥 붙여넣은 맨 주소. 입력은 이미 html.escape() 를 거쳤으므로 <>"' 는 나올 수 없고,
+# 문장 끝에 붙는 마침표/괄호는 주소에서 빼야 한다.
+_BARE_URL_RE = re.compile(r"""https?://[^\s<>"'`]*[^\s<>"'`.,;:!?)\]]""")
+
+
+def _shorten(url: str, limit: int = 60) -> str:
+    """맨 주소를 그대로 보여주면 한 줄을 다 잡아먹는다. 화면에는 줄여서 보여준다."""
+    display = url.removeprefix("https://").removeprefix("http://").removeprefix("www.")
+    return display if len(display) <= limit else display[: limit - 1] + "…"
+
+
+def _link_tag(href: str, label: str) -> str:
+    return f'<a href="{href}" target="_blank" rel="noopener noreferrer nofollow">{label}</a>'
 
 
 def _inline(text: str) -> str:
-    text = _INLINE_CODE_RE.sub(r"<code>\1</code>", text)
-    text = _LINK_RE.sub(r'<a href="\2" target="_blank" rel="noopener noreferrer nofollow">\1</a>', text)
+    """인라인 문법을 적용한다.
+
+    코드와 링크는 먼저 자리표시자로 빼둔 다음 마지막에 되돌린다. 그래야
+    (1) 코드 안의 ``**별표**`` 가 굵게 처리되지 않고,
+    (2) ``[글](주소)`` 로 만든 <a href="..."> 안의 주소가 자동 링크에 또 걸리지 않는다.
+    자리표시자에는 마크다운 특수문자가 없어서 뒤 단계의 정규식에 걸릴 일이 없다.
+    """
+    slots: list[str] = []
+
+    def stash(html_fragment: str) -> str:
+        slots.append(html_fragment)
+        return f"\x00{len(slots) - 1}\x00"
+
+    text = _INLINE_CODE_RE.sub(lambda m: stash(f"<code>{m.group(1)}</code>"), text)
+    text = _LINK_RE.sub(lambda m: stash(_link_tag(m.group(2), m.group(1))), text)
+    # 그냥 붙여넣은 맨 주소도 링크로 만든다 (예전에는 [글](주소) 형태만 링크가 됐다).
+    text = _BARE_URL_RE.sub(lambda m: stash(_link_tag(m.group(0), _shorten(m.group(0)))), text)
     text = _BOLD_RE.sub(r"<strong>\1</strong>", text)
     text = _ITALIC_RE.sub(r"<em>\1</em>", text)
-    return text
+
+    return re.sub(r"\x00(\d+)\x00", lambda m: slots[int(m.group(1))], text)
 
 
 def render_markdown(text):

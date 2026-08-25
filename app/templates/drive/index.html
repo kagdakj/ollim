@@ -39,6 +39,13 @@
       <input type="file" multiple class="hidden" id="drive-file-input">
     </label>
 
+    <!-- 폴더째 업로드: webkitdirectory 로 고르면 파일마다 webkitRelativePath 가 실려 오고,
+         업로더가 그 경로를 살려서 드라이브에 같은 폴더 구조를 그대로 다시 만든다. -->
+    <label class="btn-secondary px-3.5 py-2 text-sm cursor-pointer">
+      {{ icons.icon('folder', size=18) }} 폴더 업로드
+      <input type="file" multiple webkitdirectory directory class="hidden" id="drive-folder-input">
+    </label>
+
     <!-- 체크해둔 항목이 있으면 그대로 들고 넘어가도록, 아래 select-form을 formaction/formmethod로 제출한다.
          (아무것도 안 체크했으면 그냥 빈 화면으로 이동 — 기존과 동일한 동작) -->
     <button type="submit" form="select-form" formmethod="get" formaction="{{ url_for('posts.new') }}"
@@ -96,7 +103,7 @@
     </label>
   </div>
 
-  <p class="hidden text-xs text-neutral-400 mb-4 md:block">파일을 이 화면으로 끌어오면 업로드돼요. 캡처한 이미지는 Ctrl+V 로 바로 올릴 수 있어요. 파일이나 폴더를 다른 폴더로 끌어다 놓으면 이동해요.</p>
+  <p class="hidden text-xs text-neutral-400 mb-4 md:block">파일이나 <b>폴더를 통째로</b> 이 화면으로 끌어오면 폴더 구조 그대로 업로드돼요. 캡처한 이미지는 Ctrl+V 로 바로 올릴 수 있어요. 파일이나 폴더를 다른 폴더로 끌어다 놓으면 이동해요.</p>
   <p class="text-xs text-neutral-400 mb-4 md:hidden">항목을 길게 누르면 여러 개를 선택해서 옮기거나 게시물로 올릴 수 있어요.</p>
 
   <div x-show="showNewFolder" x-cloak class="mb-5">
@@ -158,7 +165,7 @@
         {% for file in files %}
           {% set file_path = (current_path + '/' + file.original_name) if current_path else file.original_name %}
           {% set file_url = url_for('drive.index', rel_path=file_path) %}
-          <div class="group border border-neutral-200 rounded-lg overflow-hidden bg-white"
+          <div class="drive-card group"
                draggable="true"
                @dragstart="$event.dataTransfer.setData('text/plain', '{{ file_path }}')"
                @touchstart="longPressTimer = setTimeout(() => { selectMode = true; $el.querySelector('input[name=paths]').checked = true; refresh(); }, 500)"
@@ -258,8 +265,10 @@
   function onDrop(destPath, event) {
     const dt = event.dataTransfer;
     if (!dt) return;
-    if (dt.files && dt.files.length > 0) {
-      window.OllimUpload.add(dt.files, destPath);
+    // OS 에서 끌어온 것이면 업로드. 폴더가 섞여 있으면 안쪽 파일까지 전부 훑어서 구조 그대로 올린다.
+    // (dt.files 만 보면 폴더는 빈 항목으로 들어와서 아무것도 안 올라갔다)
+    if (dt.types && Array.prototype.indexOf.call(dt.types, "Files") !== -1) {
+      window.OllimUpload.addDropped(dt, destPath);
       return;
     }
     const source = dt.getData("text/plain");
@@ -321,11 +330,16 @@
       window.OllimUpload.setOption("skipDuplicates", dupBox.checked);
     });
 
-    const picker = document.getElementById("drive-file-input");
-    picker.addEventListener("change", () => {
-      window.OllimUpload.add(picker.files);
-      // 같은 파일을 연달아 다시 고를 수 있도록 비워둔다.
-      picker.value = "";
+    // 파일 선택과 폴더 선택은 같은 업로더를 쓴다. 폴더 쪽은 webkitRelativePath 가 실려 와서
+    // 업로더가 알아서 하위 폴더까지 만들어준다.
+    [["drive-file-input"], ["drive-folder-input"]].forEach(([id]) => {
+      const picker = document.getElementById(id);
+      if (!picker) return;
+      picker.addEventListener("change", () => {
+        window.OllimUpload.add(picker.files);
+        // 같은 파일/폴더를 연달아 다시 고를 수 있도록 비워둔다.
+        picker.value = "";
+      });
     });
 
     // 파일 삭제는 fetch 로 한다. 목록 전체가 선택 폼(select-form) 안에 있어서

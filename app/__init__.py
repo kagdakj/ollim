@@ -74,9 +74,12 @@ def create_app(config_class=Config):
     app.register_blueprint(chat_bp, url_prefix="/messages")
 
     # --- 템플릿 필터 ---
+    from app.utils.embeds import extract_embeds
     from app.utils.markdown import render_markdown
 
     app.jinja_env.filters["markdown"] = render_markdown
+    # 본문에 붙여넣은 유튜브/니코동 링크를 사이트 안에서 재생하는 플레이어로 바꿔주는 필터.
+    app.jinja_env.filters["video_embeds"] = extract_embeds
 
     # --- 에러 핸들러 ---
     def _wants_json():
