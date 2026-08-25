@@ -10,6 +10,7 @@
 - ID 문자 집합도 좁게 제한한다 (영숫자/-/_). 따옴표나 꺾쇠가 섞여 들어가 속성을 탈출하는 일이 없도록.
 """
 
+import html
 import re
 from dataclasses import dataclass
 from urllib.parse import parse_qs, quote, urlsplit
@@ -36,9 +37,23 @@ class Embed:
     aspect: str = "16 / 9"  # CSS aspect-ratio. 오디오 플레이어는 비율을 쓰지 않는다.
 
 
+# 주소 끝에 붙어오는 문장부호. 마크다운 렌더러와 여기가 같은 기준으로 잘라내야
+# "본문에서 지울 주소"와 "플레이어로 바꾼 주소"가 서로 어긋나지 않는다.
+_TRAILING = ").,;:!?'\"]"
+
+
 def _trim(url: str) -> str:
     """주소 끝에 붙어온 문장부호를 떼어낸다. "영상 https://youtu.be/x 봐" 같은 문장 대응."""
-    return url.rstrip(").,;:!?'\"")
+    return url.rstrip(_TRAILING)
+
+
+def normalize_url(url: str) -> str:
+    """같은 주소인지 비교하기 위한 기준형.
+
+    마크다운 렌더러는 html.escape() 를 거친 텍스트 위에서 주소를 찾기 때문에 "&" 가
+    "&amp;" 로 바뀌어 있다 (유튜브 주소는 &t=, &list= 가 흔하다). 비교 전에 되돌린다.
+    """
+    return _trim(html.unescape((url or "").strip()))
 
 
 def _youtube_id(parts) -> str | None:
@@ -149,4 +164,23 @@ def extract_embeds(text: str, limit: int = 4) -> list[Embed]:
         found.append(embed)
         if len(found) >= limit:
             break
+    return found
+
+
+def embedded_urls(text: str, limit: int = 4) -> set[str]:
+    """이 본문에서 플레이어로 바뀌는 주소들의 기준형 집합.
+
+    플레이어를 바로 아래에 띄워놓고 본문에도 같은 주소를 남겨두면 긴 주소가 그대로
+    보여서 지저분하다. 마크다운 렌더러가 "이건 안 그려도 된다"를 판단할 때 쓴다.
+    """
+    kept = {e.url for e in extract_embeds(text, limit=limit)}
+    if not kept:
+        return set()
+    # 같은 영상을 youtu.be / youtube.com 두 형태로 두 번 적어놓는 경우가 있다.
+    # extract_embeds 는 플레이어를 한 번만 만들지만, 본문에서는 두 주소 다 지워야 한다.
+    found = set()
+    for match in URL_RE.finditer(text or ""):
+        embed = embed_for(match.group(0))
+        if embed and embed.url in kept:
+            found.add(normalize_url(match.group(0)))
     return found

@@ -1,11 +1,15 @@
 {% import "_icons.html" as icons %}
 
 {# 본문에 붙여넣은 유튜브/니코동 등의 링크를 사이트 안에서 바로 재생하는 플레이어로 그린다.
-   임베드 주소는 app/utils/embeds.py 가 제공자별 화이트리스트로 조립한 것만 들어온다. #}
+   임베드 주소는 app/utils/embeds.py 가 제공자별 화이트리스트로 조립한 것만 들어온다.
+
+   본문 쪽(markdown 필터의 hide_embedded)에서 원래 주소를 지우기 때문에, 여기서 대신
+   "YouTube에서 열기" 같은 작은 표시를 항상 달아 준다. 그래야 원본으로 갈 길이 남는다.
+   compact 는 피드처럼 자리가 좁은 곳에서 여백만 줄이는 용도다. #}
 {% macro render(content, compact=False) %}
   {% set embeds = content|video_embeds %}
   {% if embeds %}
-    <div class="mt-3 space-y-2.5">
+    <div class="{{ 'mt-2 space-y-2' if compact else 'mt-3 space-y-2.5' }}">
       {% for e in embeds %}
         {% if e.kind == 'audio' %}
           <div class="flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-3">
@@ -30,9 +34,9 @@
                     allow="autoplay" title="{{ e.provider }} 재생"></iframe>
           </div>
         {% endif %}
-        {% if not compact %}
+        {% if e.kind == 'iframe' %}
           <a href="{{ e.source_url }}" target="_blank" rel="noopener noreferrer nofollow"
-             class="inline-flex items-center gap-1 text-xs text-neutral-400 transition hover:text-neutral-700">
+             class="embed-source">
             {{ icons.icon('open_in_new', size=13) }} {{ e.provider }}에서 열기
           </a>
         {% endif %}

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
 {% import "_avatar.html" as avatar_macro %}
+{% import "_media.html" as media with context %}
 {% block title %}둘러보기 · Ollim{% endblock %}
 
 {% block content %}
@@ -70,7 +71,7 @@
           {% if cover and cover.is_image %}
             <img src="{{ url_for('posts.serve_file', file_id=cover.id) }}" class="h-full w-full object-cover" alt="">
           {% elif cover and cover.is_video %}
-            <video src="{{ url_for('posts.serve_file', file_id=cover.id) }}" class="h-full w-full object-cover"></video>
+            {{ media.post_video_thumb(cover, 'h-full w-full object-cover', 24) }}
           {% else %}
             <div class="flex h-full w-full items-center justify-center text-neutral-300">{{ icons.icon('description', size=32) }}</div>
           {% endif %}

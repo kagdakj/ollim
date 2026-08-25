@@ -44,6 +44,50 @@ DEFAULT_ROLES = [
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,49}$")
 
+
+def _save_banner_upload(upload):
+    """설정 화면에서 바로 올린 배너 사진을 내 드라이브에 저장하고 File 을 돌려준다.
+
+    드라이브에 미리 올려둔 사진만 고를 수 있어서 "배너 하나 바꾸려면 드라이브부터 다녀와야"
+    했다. 여기서 올린 사진도 결국 내 드라이브의 파일 하나로 남는다 (Drive-first 원칙 유지).
+    실패하면 flash 를 남기고 None.
+    """
+    if not upload or not upload.filename:
+        flash("올릴 사진을 골라주세요.", "error")
+        return None
+
+    storage_path, size, checksum = drive_services.save_upload(upload, current_user.username, "Profile")
+    mime_type = drive_services.guess_mime(upload.filename, upload.mimetype)
+    file = File(
+        owner_id=current_user.id,
+        storage_path=storage_path,
+        mime_type=mime_type,
+        size=size,
+        checksum=checksum,
+    )
+    db.session.add(file)
+    db.session.flush()
+
+    if not file.is_image:
+        # 거절해놓고 그냥 두면 File 행과 실제 바이트가 고아로 남는다.
+        db.session.delete(file)
+        drive_services.remove_file_quietly(drive_services.absolute_path(storage_path))
+        db.session.commit()
+        flash("이미지 파일만 배너로 쓸 수 있어요.", "error")
+        return None
+    return file
+
+
+def _apply_banner_shape(community):
+    """배너 비율/보여줄 높이. 두 값 모두 style= 안에 들어가므로 숫자로만 받고 범위를 강제한다."""
+    ratio = request.form.get("banner_ratio", type=float)
+    if ratio is not None:
+        community.banner_ratio = min(max(ratio, Community.RATIO_MIN), Community.RATIO_MAX)
+
+    focus = request.form.get("banner_focus_y", type=int)
+    if focus is not None:
+        community.banner_focus_y = min(max(focus, 0), 100)
+
 # 뱃지 색은 템플릿에서 style="background:{{ badge.color }}22" 로 그대로 들어간다.
 # 검증하지 않으면 멤버 목록을 보는 모든 사람에게 CSS 가 주입된다.
 BADGE_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -340,16 +384,42 @@ def settings(slug):
         action = request.form.get("action")
 
         if action == "banner":
-            file_id = request.form.get("banner_file_id", type=int)
-            file = File.query.filter_by(id=file_id, owner_id=current_user.id, is_deleted=False).first() if file_id else None
-            # 고른 파일을 못 찾았는데 "제거"로 처리해 버리면, 실패한 건지 일부러 지운 건지
-            # 구분이 안 된 채로 멀쩡하던 배너까지 같이 날아간다. 빈 값일 때만 제거로 본다.
-            if file_id and not file:
-                flash("고른 이미지를 찾을 수 없어요. 배너는 그대로 뒀어요.", "error")
+            # 배너는 (1) 새 사진 업로드, (2) 내 드라이브에서 고르기, (3) 제거,
+            # 그리고 (4) 비율/보여줄 높이 조절을 한 폼에서 함께 처리한다.
+            banner_action = request.form.get("banner_action", "")
+
+            if request.form.get("banner_remove"):
+                community.banner_file_id = None
+                message = "배너를 제거했어요."
+            elif banner_action == "upload":
+                file = _save_banner_upload(request.files.get("banner_upload"))
+                if not file:
+                    return redirect(url_for("communities.settings", slug=slug))
+                community.banner_file_id = file.id
+                message = "배너를 변경했어요."
+            elif banner_action == "pick":
+                file_id = request.form.get("banner_file_id", type=int)
+                file = (
+                    File.query.filter_by(id=file_id, owner_id=current_user.id, is_deleted=False).first()
+                    if file_id
+                    else None
+                )
+                # 고른 파일을 못 찾았는데 "제거"로 처리해 버리면, 실패한 건지 일부러 지운 건지
+                # 구분이 안 된 채로 멀쩡하던 배너까지 같이 날아간다.
+                if not file:
+                    flash("고른 이미지를 찾을 수 없어요. 배너는 그대로 뒀어요.", "error")
+                    return redirect(url_for("communities.settings", slug=slug))
+                if not file.is_image:
+                    flash("이미지 파일만 배너로 쓸 수 있어요.", "error")
+                    return redirect(url_for("communities.settings", slug=slug))
+                community.banner_file_id = file.id
+                message = "배너를 변경했어요."
             else:
-                community.banner_file_id = file.id if file else None
-                db.session.commit()
-                flash("배너를 변경했어요." if file else "배너를 제거했어요.", "success")
+                message = "배너 모양을 저장했어요."
+
+            _apply_banner_shape(community)
+            db.session.commit()
+            flash(message, "success")
 
         elif action == "icon":
             file_id = request.form.get("icon_file_id", type=int)
@@ -392,6 +462,9 @@ def settings(slug):
         my_images=my_images,
         badges=badges,
         pending_count=pending_count,
+        # 배너 편집기가 저장 전에도 미리보기를 띄우기 위해 쓰는 파일 id -> 주소 표.
+        # (드라이브 미리보기는 소유자 전용이고, 여기 목록도 내 파일뿐이라 문제없다)
+        pick_urls={f.id: url_for("drive.view_file", file_id=f.id) for f in my_images},
     )
 
 

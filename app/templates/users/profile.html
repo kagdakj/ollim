@@ -1,12 +1,23 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
 {% import "_avatar.html" as avatar_macro %}
+{% import "_media.html" as media with context %}
 {% block title %}{{ profile_user.display }} · Ollim{% endblock %}
 
 {% block content %}
   {% set custom = profile_user.customization %}
   <div class="soft-card overflow-hidden mb-5">
-    <div class="h-20 sm:h-28" style="background: {{ custom.banner_color if custom else '#6366f1' }};"></div>
+    {# 배너: 사진이 있으면 사진, 없으면 예전처럼 단색.
+       높이는 고정 픽셀이 아니라 프로필 주인이 정한 비율로 잡는다 (사진마다 어울리는 높이가 달라서).
+       비율/위치 값은 모델에서 숫자로 clamp 한 뒤 CSS 로 나가므로 임의 문자열이 섞일 수 없다. #}
+    {% if custom and custom.banner_file_id %}
+      <div class="w-full bg-neutral-100" style="{{ custom.banner_style }}">
+        <img src="{{ url_for('users.banner', username=profile_user.username) }}"
+             class="h-full w-full object-cover" style="{{ custom.banner_focus_style }}" alt="">
+      </div>
+    {% else %}
+      <div class="w-full" style="{{ custom.banner_style if custom else 'aspect-ratio: 4.00;' }} background: {{ custom.banner_color if custom else '#6366f1' }};"></div>
+    {% endif %}
     <div class="px-6 pb-6">
     <div class="flex flex-wrap items-end gap-x-5 gap-y-3 -mt-10 sm:-mt-12">
       {{ avatar_macro.render(profile_user, 'avatar avatar-ring w-20 h-20 sm:w-24 sm:h-24 text-3xl shrink-0') }}
@@ -70,7 +81,7 @@
           {% if cover and cover.is_image %}
             <img src="{{ url_for('posts.serve_file', file_id=cover.id) }}" class="w-full h-full object-cover" alt="">
           {% elif cover and cover.is_video %}
-            <video src="{{ url_for('posts.serve_file', file_id=cover.id) }}" class="w-full h-full object-cover"></video>
+            {{ media.post_video_thumb(cover, 'w-full h-full object-cover', 20) }}
           {% else %}
             <div class="w-full h-full flex items-center justify-center text-neutral-300">{{ icons.icon('description', size=24) }}</div>
           {% endif %}

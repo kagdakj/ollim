@@ -108,6 +108,37 @@ class ProfileCustomization(db.Model):
     layout = db.Column(db.String(20), default="grid")  # grid / list / mosaic
     show_achievements = db.Column(db.Boolean, default=True)
 
+    # 배너 사진. 색 하나만 깔던 것을 사진으로 바꿀 수 있게 한다 (사진이 없으면 banner_color 사용).
+    # avatar_file_id 와 같은 이유로 use_alter 로 순환 참조를 표시해 둔다.
+    banner_file_id = db.Column(
+        db.Integer,
+        db.ForeignKey("files.id", use_alter=True, name="fk_profile_customizations_banner_file"),
+        nullable=True,
+    )
+    # 배너 상자의 가로/세로 비율. 사진마다 어울리는 높이가 달라서 사이트 안에서 직접 조절한다.
+    # (4.0 = 4:1. 값이 클수록 납작해진다)
+    banner_ratio = db.Column(db.Float, default=4.0, nullable=False)
+    # 사진에서 어느 높이를 보여줄지 (0=위쪽 100=아래쪽). object-position 의 Y 값.
+    # 잘라내기 대신 이 값만 옮기면 원본을 건드리지 않고 "보이는 부분"을 고를 수 있다.
+    banner_focus_y = db.Column(db.Integer, default=50, nullable=False)
+
+    banner_file = db.relationship("File", foreign_keys=[banner_file_id])
+
+    # 화면에서 허용할 범위. 라우트와 템플릿이 같은 기준을 쓰도록 여기 한 곳에만 적는다.
+    RATIO_MIN = 1.5
+    RATIO_MAX = 8.0
+
+    @property
+    def banner_style(self) -> str:
+        """프로필 배너 상자에 그대로 넣을 CSS. 값은 아래 clamp 로 범위를 강제한다."""
+        ratio = min(max(float(self.banner_ratio or 4.0), self.RATIO_MIN), self.RATIO_MAX)
+        return f"aspect-ratio: {ratio:.2f};"
+
+    @property
+    def banner_focus_style(self) -> str:
+        y = min(max(int(self.banner_focus_y if self.banner_focus_y is not None else 50), 0), 100)
+        return f"object-position: 50% {y}%;"
+
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     user = db.relationship("User", back_populates="customization")

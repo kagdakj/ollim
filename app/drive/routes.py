@@ -430,6 +430,7 @@ def delete_folder():
         File.query.filter(File.id.in_(file_ids_in_folder)).delete(synchronize_session=False)
         for file_id in file_ids_in_folder:
             images.delete_thumbnail(file_id)
+            images.delete_poster(file_id)
 
     _drop_share_links_under(current_user.id, rel_path)
     db.session.commit()
@@ -476,6 +477,33 @@ def thumb(file_id):
     return send_file(cached, mimetype="image/webp", max_age=604800)
 
 
+@drive_bp.route("/_file/<int:file_id>/poster", methods=["GET", "POST"])
+@login_required
+def poster(file_id):
+    """드라이브 목록에 까는 영상 미리보기 한 장.
+
+    영상은 서버에서 프레임을 뽑을 수 없어서(ffmpeg 의존을 만들지 않는다) 브라우저가
+    <canvas> 로 뽑아 여기에 올려둔다. 자세한 배경은 app/drive/images.py 아래쪽 참고.
+    드라이브 화면은 본래 소유자 전용이라 GET/POST 모두 소유자만 접근한다.
+    """
+    file = File.query.filter_by(id=file_id, owner_id=current_user.id, is_deleted=False).first_or_404()
+    if not file.is_video:
+        abort(404)
+
+    if request.method == "POST":
+        upload = request.files.get("poster")
+        if not upload:
+            return jsonify(ok=False, error="이미지가 없습니다."), 400
+        if images.save_poster(file.id, upload.read()):
+            return jsonify(ok=True)
+        return jsonify(ok=False, error="미리보기를 저장하지 못했습니다."), 400
+
+    cached = images.poster_path(file.id)
+    if not os.path.isfile(cached):
+        abort(404)
+    return send_file(cached, mimetype="image/webp", max_age=604800)
+
+
 @drive_bp.route("/_file/<int:file_id>/rename", methods=["POST"])
 @login_required
 def rename_file(file_id):
@@ -512,6 +540,7 @@ def delete_file(file_id):
         # 화면에서 사라진 파일이 이름만 계속 붙잡고 있는 셈이라 실제로 지운다.
         services.remove_file_quietly(services.absolute_path(file.storage_path))
         images.delete_thumbnail(file.id)
+        images.delete_poster(file.id)
         FilePermission.query.filter_by(file_id=file.id).delete(synchronize_session=False)
         db.session.delete(file)
         message = "파일을 삭제했습니다."

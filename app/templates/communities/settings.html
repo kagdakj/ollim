@@ -21,20 +21,65 @@
   <!-- 배너 / 아이콘 -->
   <div class="bg-white border border-neutral-200 rounded-2xl p-5 mb-4">
     <h2 class="text-sm font-semibold text-neutral-900 mb-1">배너 / 아이콘</h2>
-    <p class="text-xs text-neutral-400 mb-3">내 드라이브에 있는 이미지 중에서 골라요. 목록에 없으면 먼저 드라이브에 업로드해주세요.</p>
+    <p class="text-xs text-neutral-400 mb-3">사진을 바로 올리거나 내 드라이브에서 고를 수 있어요. 올린 사진은 내 드라이브에도 남아요.</p>
 
-    <form method="post" action="{{ url_for('communities.settings', slug=community.slug) }}" class="mb-4">
+    {# 배너: 업로드 / 드라이브에서 고르기 / 제거 + 비율·위치 조절을 한 폼에서 처리한다.
+       미리보기는 저장 전에도 지금 값이 그대로 보인다. #}
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('communities.settings', slug=community.slug) }}" class="mb-5"
+          x-data="bannerEditor({
+            src: {{ (url_for('communities.banner', slug=community.slug) if community.banner_file_id else '')|tojson }},
+            ratio: {{ community.banner_ratio or 4.0 }},
+            focus: {{ community.banner_focus_y if community.banner_focus_y is not none else 50 }},
+            picks: {{ pick_urls|tojson }}
+          })">
       <input type="hidden" name="action" value="banner">
-      <label class="block text-xs text-neutral-500 mb-1">배너 이미지</label>
-      <div class="flex gap-2">
-        <select name="banner_file_id" class="flex-1 rounded-lg border border-neutral-200 px-3 py-2 text-sm">
-          <option value="">사용 안 함</option>
-          {% for f in my_images %}
-            <option value="{{ f.id }}" {{ 'selected' if community.banner_file_id == f.id else '' }}>{{ f.original_name }}</option>
-          {% endfor %}
-        </select>
-        <button type="submit" class="btn-secondary px-3.5 py-2 text-sm shrink-0">저장</button>
+
+      <div class="flex items-center justify-between gap-3 mb-2">
+        <label class="block text-xs text-neutral-500">배너 이미지</label>
+        <button type="button" x-show="src" @click="clear()" class="text-xs text-red-500 hover:underline">사진 제거</button>
       </div>
+
+      <div class="overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100" :style="`aspect-ratio: ${ratio};`">
+        <template x-if="src">
+          <img :src="src" class="h-full w-full object-cover" :style="`object-position: 50% ${focus}%;`" alt="">
+        </template>
+        <template x-if="!src">
+          <div class="flex h-full w-full items-center justify-center text-xs text-neutral-400">배너 없음</div>
+        </template>
+      </div>
+
+      <div class="mt-3 space-y-3">
+        <label class="block">
+          <span class="flex items-center justify-between text-xs text-neutral-500">
+            <span>배너 비율</span><span x-text="ratioLabel()"></span>
+          </span>
+          <input type="range" name="banner_ratio" min="1.5" max="8" step="0.1" x-model="ratio" class="mt-1 w-full accent-neutral-900">
+        </label>
+        <label class="block" x-show="src">
+          <span class="flex items-center justify-between text-xs text-neutral-500">
+            <span>사진에서 보여줄 부분</span><span x-text="focus + '%'"></span>
+          </span>
+          <input type="range" name="banner_focus_y" min="0" max="100" step="1" x-model="focus" class="mt-1 w-full accent-neutral-900">
+        </label>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="btn-secondary inline-flex px-3 py-1.5 text-xs cursor-pointer">
+            사진 업로드
+            <input type="file" name="banner_upload" accept="image/*" class="hidden" @change="pickFile($event)">
+          </label>
+          <select name="banner_file_id" @change="pickFromDrive($event)"
+                  class="flex-1 min-w-[10rem] rounded-lg border border-neutral-200 px-3 py-1.5 text-xs">
+            <option value="">내 드라이브 사진에서 고르기</option>
+            {% for f in my_images %}
+              <option value="{{ f.id }}" {{ 'selected' if community.banner_file_id == f.id else '' }}>{{ f.original_name }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn-primary px-4 py-1.5 text-xs shrink-0">저장</button>
+        </div>
+      </div>
+
+      <input type="hidden" name="banner_action" x-model="action">
+      <input type="hidden" name="banner_remove" x-model="removeFlag">
     </form>
 
     <form method="post" action="{{ url_for('communities.settings', slug=community.slug) }}">

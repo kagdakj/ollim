@@ -151,3 +151,21 @@ def notifications():
 def notifications_unread_count():
     count = Notification.query.filter_by(user_id=current_user.id, is_read=False).count()
     return jsonify(count=count)
+
+
+@social_bp.route("/_badges")
+@login_required
+def badges():
+    """사이드바/탭바에 붙는 안 읽은 개수들.
+
+    알림함을 보고 뒤로 가기를 누르면, 브라우저는 이전 화면을 **다시 그리지 않고**
+    통째로 되살린다(bfcache). 그래서 서버에서는 이미 읽음 처리가 끝났는데도
+    빨간 숫자가 그대로 남아 "새로고침해야 사라지는" 것처럼 보였다.
+    화면이 되살아날 때(pageshow) 이 값을 다시 받아서 뱃지만 갈아 끼운다.
+    """
+    from app.chat import services as chat_services
+
+    return jsonify(
+        notifications=Notification.query.filter_by(user_id=current_user.id, is_read=False).count(),
+        messages=chat_services.total_unread_count(current_user.id),
+    )

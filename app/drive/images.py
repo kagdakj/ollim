@@ -12,6 +12,7 @@
 업로드 자체가 실패해서는 안 되기 때문이다.
 """
 
+import io
 import os
 
 from flask import current_app
@@ -157,3 +158,66 @@ def strip_metadata_in_place(abs_path: str, mime_type: str | None) -> bool:
     except Exception:
         _quiet_remove(tmp_path)
         return False
+
+
+# ---------------------------------------------------------------- #
+# 영상 포스터(썸네일)
+# ---------------------------------------------------------------- #
+#
+# 영상은 Pillow 로 첫 프레임을 뽑을 수 없고(코덱), 서버에 ffmpeg 을 깔자니 배포 환경마다
+# 있고 없고가 달라 "어떤 서버에서는 썸네일이 없다"가 된다. 그래서 프레임 추출은
+# **브라우저**가 한다 (static/js/video-poster.js: <video> -> <canvas> -> WebP).
+#
+# 그렇게 만들어진 그림을 여기(파생물 캐시)에 올려두면, 그 다음부터는 누가 보든
+# 영상을 내려받지 않고 작은 이미지 한 장만 받으면 된다. 캐시가 지워져도 다음에 본
+# 사람이 다시 만들어 올리므로 스스로 복구된다.
+#
+# 아무나 남의 영상 썸네일을 바꿔 끼우면 곤란하므로, 업로드는 **파일 소유자만** 허용한다
+# (라우트에서 검사). 여기서는 받은 바이트가 진짜 이미지인지까지만 책임진다.
+
+# 캔버스에서 뽑은 WebP 한 장은 보통 20~60KB 다. 넉넉하게 잡되 무한정 받지는 않는다.
+POSTER_MAX_BYTES = 3 * 1024 * 1024
+
+# 브라우저 canvas.toBlob 이 낼 수 있는 형식만 받는다.
+_POSTER_FORMATS = {"WEBP", "JPEG", "PNG"}
+
+
+def poster_path(file_id: int) -> str:
+    """영상 포스터 캐시 경로. 썸네일과 같은 캐시 트리를 쓰되 파일명으로 구분한다."""
+    return os.path.join(_thumb_root(), str(file_id % 100), f"{file_id}.poster.webp")
+
+
+def has_poster(file_id: int) -> bool:
+    try:
+        return os.path.isfile(poster_path(file_id))
+    except Exception:
+        return False
+
+
+def save_poster(file_id: int, data: bytes) -> bool:
+    """브라우저가 뽑아 보낸 프레임을 포스터 캐시에 저장한다. 이상하면 조용히 False."""
+    if Image is None or not data or len(data) > POSTER_MAX_BYTES:
+        return False
+
+    dest = poster_path(file_id)
+    try:
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with Image.open(io.BytesIO(data)) as im:
+            # 받은 바이트를 그대로 저장하면 "이미지인 척하는 아무 파일"이 캐시에 앉는다.
+            # 반드시 우리가 다시 인코딩해서 내보낸다.
+            if (im.format or "").upper() not in _POSTER_FORMATS:
+                return False
+            im.load()
+            im.thumbnail((THUMB_MAX_PX, THUMB_MAX_PX), Image.LANCZOS)
+            _flatten_mode(im).save(dest, "WEBP", quality=80, method=4)
+        return True
+    except Exception:
+        _quiet_remove(dest)
+        return False
+
+
+def delete_poster(file_id: int) -> None:
+    try:
+        _quiet_remove(poster_path(file_id))
+    except Exception:
+        pass

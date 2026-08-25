@@ -1,0 +1,63 @@
+{% import "_icons.html" as icons %}
+
+{# 영상 미리보기(포스터) 관련 매크로.
+
+   영상은 브라우저가 첫 프레임을 그려준다는 보장이 없어서, 그냥 <video> 를 깔면
+   목록이 새까만 빈 칸으로 보인다. 그래서 자리에는 <img> 를 놓고,
+   static/js/video-poster.js 가 (1) 서버에 캐시된 포스터가 있으면 그걸 꽂고,
+   (2) 없으면 브라우저에서 프레임을 뽑아 꽂은 뒤 서버 캐시에도 올린다.
+
+   주의: 이 매크로들은 로그인하지 않고 볼 수 있는 공유 링크 화면(drive/share_file.html)에서도
+   쓰인다. 그쪽은 컨텍스트 없이 import 되기도 해서 current_user 가 아예 없을 수 있다.
+   그래서 "로그인한 사람인지"를 아래 _viewer_id 로 한 번 감싸서 판단한다.
+   로그인하지 않았으면 포스터 배선을 아예 걸지 않는다 (그 화면에서는 스크립트도 안 돈다). #}
+
+{% macro _viewer_id() -%}
+  {%- if current_user is defined and current_user and current_user.is_authenticated -%}
+    {{ current_user.id }}
+  {%- endif -%}
+{%- endmacro %}
+
+{# 포스터가 아직 없는 잠깐 동안에도 "빈 칸"으로 보이지 않도록, 컨테이너에 옅은 배경과
+   재생 아이콘을 깔아 둔다 (.video-thumb — 포스터가 들어오면 아이콘만 구석에 작게 남는다). #}
+{% macro _thumb(video_url, poster_url, upload_url, media_class, icon_size) %}
+  <span class="video-thumb" data-video-box>
+    <img class="{{ media_class }}" alt="" draggable="false"
+         data-video-poster
+         data-video-src="{{ video_url }}"
+         data-poster-src="{{ poster_url }}"
+         {% if upload_url %}data-poster-upload="{{ upload_url }}"{% endif %}>
+    <span class="video-thumb-badge">{{ icons.icon('play_arrow', size=icon_size, filled=True) }}</span>
+  </span>
+{% endmacro %}
+
+{# 게시물에 첨부된 영상 (프로필 그리드 / 둘러보기 / 리포스트 미리보기 등) #}
+{% macro post_video_thumb(file, media_class='h-full w-full object-cover', icon_size=22) %}
+  {% set viewer = _viewer_id()|trim %}
+  {{ _thumb(
+      url_for('posts.serve_file', file_id=file.id),
+      url_for('posts.file_poster', file_id=file.id),
+      url_for('posts.file_poster', file_id=file.id) if viewer and viewer|int == file.owner_id else None,
+      media_class, icon_size) }}
+{% endmacro %}
+
+{# 내 드라이브 / 게시물 작성 화면의 영상 (언제나 내 파일이라 미리보기를 올릴 수 있다) #}
+{% macro drive_video_thumb(file, video_url, media_class='h-full w-full object-cover', icon_size=22) %}
+  {{ _thumb(
+      video_url,
+      url_for('drive.poster', file_id=file.id),
+      url_for('drive.poster', file_id=file.id),
+      media_class, icon_size) }}
+{% endmacro %}
+
+{# 실제로 재생하는 플레이어. poster 를 붙여두면 재생 전에도 첫 프레임이 보인다. #}
+{% macro video_player(file, src_url, media_class) %}
+  {% set viewer = _viewer_id()|trim %}
+  <video src="{{ src_url }}" class="{{ media_class }}" controls preload="metadata" playsinline
+         {% if viewer %}
+           data-video-poster
+           data-video-src="{{ src_url }}"
+           data-poster-src="{{ url_for('posts.file_poster', file_id=file.id) }}"
+           {% if viewer|int == file.owner_id %}data-poster-upload="{{ url_for('posts.file_poster', file_id=file.id) }}"{% endif %}
+         {% endif %}></video>
+{% endmacro %}

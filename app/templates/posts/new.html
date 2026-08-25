@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
+{% import "_media.html" as media with context %}
 {% block title %}새 게시물 · Ollim{% endblock %}
 
 {% block content %}
@@ -53,9 +54,11 @@
                    {{ 'checked' if file.id in preselected_ids else '' }}
                    @change="selected.includes({{ file.id }}) ? selected = selected.filter(i => i !== {{ file.id }}) : selected.push({{ file.id }})">
             {% if file.is_image %}
-              <img src="{{ url_for('drive.view_file', file_id=file.id) }}" class="w-full h-full object-cover" alt="{{ file.original_name }}">
+              {# 원본이 아니라 축소본. 여기엔 최대 200개가 깔려서 원본을 쓰면 모바일에서 화면이 안 열린다. #}
+              <img src="{{ url_for('drive.thumb', file_id=file.id) }}" loading="lazy"
+                   class="w-full h-full object-cover" alt="{{ file.original_name }}">
             {% elif file.is_video %}
-              <video src="{{ url_for('drive.view_file', file_id=file.id) }}" class="w-full h-full object-cover"></video>
+              {{ media.drive_video_thumb(file, url_for('drive.view_file', file_id=file.id), 'w-full h-full object-cover', 20) }}
             {% else %}
               <div class="w-full h-full flex items-center justify-center text-neutral-400">{{ icons.icon('description', size=24) }}</div>
             {% endif %}

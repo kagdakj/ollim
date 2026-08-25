@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
+{% import "_media.html" as media with context %}
 {% block title %}내 드라이브 · Ollim{% endblock %}
 
 {% block extra_head %}
@@ -26,8 +27,10 @@
     {% endfor %}
   </div>
 
-  <!-- Toolbar -->
-  <div class="flex items-center gap-2 mb-3 flex-wrap">
+  <!-- Toolbar
+       버튼이 8개라 좁은 화면에서 wrap 시키면 툴바가 네 줄이 되어 화면 절반을 먹었다.
+       모바일에서는 옆으로 미는 한 줄로 두고, 넓은 화면에서만 예전처럼 접히게 한다. -->
+  <div class="drive-toolbar flex items-center gap-2 mb-3 flex-nowrap overflow-x-auto no-scrollbar md:flex-wrap md:overflow-visible">
     <button @click="showNewFolder = !showNewFolder" class="btn-secondary px-3.5 py-2 text-sm">
       {{ icons.icon('folder', size=18) }} 새 폴더
     </button>
@@ -187,7 +190,9 @@
                     <img src="{{ url_for('drive.thumb', file_id=file.id) }}" loading="lazy"
                          class="w-full h-full object-cover" alt="{{ file.original_name }}" draggable="false">
                   {% else %}
-                    <video src="{{ file_url }}" preload="metadata" class="w-full h-full object-cover"></video>
+                    {# 영상도 사진처럼 한 장짜리 미리보기를 깐다 (예전에는 재생 안 되는 <video> 라
+                       목록이 새까만 빈 칸으로 보였다). #}
+                    {{ media.drive_video_thumb(file, file_url, 'w-full h-full object-cover', 26) }}
                   {% endif %}
                 </a>
               {% else %}
@@ -214,8 +219,9 @@
     {% endif %}
 
     <!-- 선택 항목이 있을 때만 뜨는 하단 액션바 -->
+    <!-- 하단 탭바(모바일)가 있는 자리라 bottom-4 면 그 밑에 깔린다. 탭바 높이만큼 띄운다. -->
     <div x-show="count > 0" x-cloak
-         class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2.5 bg-neutral-900 text-white rounded-xl shadow-lg px-4 py-2.5 flex-wrap justify-center max-w-[calc(100vw-2rem)]">
+         class="fixed bottom-20 md:bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2.5 bg-neutral-900 text-white rounded-xl shadow-lg px-4 py-2.5 flex-wrap justify-center max-w-[calc(100vw-2rem)]">
       <span class="text-sm" x-text="count + '개 선택됨'"></span>
       <button type="submit" formmethod="get" formaction="{{ url_for('posts.new') }}"
               class="px-3 py-1.5 text-sm font-medium rounded-lg bg-white text-neutral-900 hover:bg-neutral-100">

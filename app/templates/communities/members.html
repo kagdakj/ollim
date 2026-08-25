@@ -42,7 +42,8 @@
         {% if can_manage and badges %}
           <div class="shrink-0">
             <button type="button" @click="open = !open" class="btn-secondary px-3 py-1.5 text-xs">뱃지 부여</button>
-            <div x-show="open" x-cloak @click.outside="open = false" class="absolute right-4 mt-2 bg-white border border-neutral-200 rounded-xl shadow-lg p-2 z-10">
+            <div x-show="open" x-cloak @click.outside="open = false"
+                 class="absolute right-4 mt-2 max-w-[calc(100vw-3rem)] overflow-x-auto bg-white border border-neutral-200 rounded-xl shadow-lg p-2 z-10">
               {% for badge in badges %}
                 <form method="post" action="{{ url_for('communities.award_badge', slug=community.slug, member_id=m.id) }}">
                   <input type="hidden" name="badge_id" value="{{ badge.id }}">

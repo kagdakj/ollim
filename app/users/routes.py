@@ -99,14 +99,50 @@ def profile_video(username):
     return send_file(path, as_attachment=False)
 
 
-def _apply_avatar_field(profile_user, prefix, allowed_check, folder_name):
-    """avatar_action / video_action 공통 처리: upload(새 파일 업로드) / pick(내 드라이브에서 고르기) / remove.
+@users_bp.route("/_banner/<username>")
+@login_required
+def banner(username):
+    """프로필 배너 사진. 아바타와 같은 이유로 File 행만 남은 경우 404 로 넘긴다."""
+    user = User.query.filter_by(username=username).first_or_404()
+    custom = user.customization
+    if not custom or not custom.banner_file_id:
+        abort(404)
+    file = File.query.filter_by(id=custom.banner_file_id, is_deleted=False).first_or_404()
+    path = drive_services.absolute_path(file.storage_path)
+    if not os.path.isfile(path):
+        abort(404)
+    return send_file(path, as_attachment=False)
 
-    prefix 는 "avatar" 또는 "profile_video" 이고, 실제 컬럼명은 f"{prefix}_file_id"."""
+
+def _apply_banner_shape(custom):
+    """배너 비율/보여줄 높이. 두 값 모두 style= 안에 들어가므로 숫자로만 받고 범위를 강제한다.
+
+    (문자열을 그대로 흘리면 그 프로필을 보는 모든 사람에게 CSS 를 주입할 수 있다.
+     아래는 float/int 로 강제 변환한 뒤 clamp 하므로 숫자가 아닌 값은 아예 통과하지 못한다.)
+    """
+    raw_ratio = request.form.get("banner_ratio", type=float)
+    if raw_ratio is not None:
+        custom.banner_ratio = min(
+            max(raw_ratio, ProfileCustomization.RATIO_MIN), ProfileCustomization.RATIO_MAX
+        )
+
+    raw_focus = request.form.get("banner_focus_y", type=int)
+    if raw_focus is not None:
+        custom.banner_focus_y = min(max(raw_focus, 0), 100)
+
+
+def _apply_avatar_field(profile_user, prefix, allowed_check, folder_name, target=None):
+    """avatar_action / video_action / banner_action 공통 처리:
+    upload(새 파일 업로드) / pick(내 드라이브에서 고르기) / remove.
+
+    prefix 는 "avatar" / "profile_video" / "banner" 이고, 실제 컬럼명은 f"{prefix}_file_id".
+    target 은 그 컬럼을 갖고 있는 객체 (배너는 User 가 아니라 ProfileCustomization 에 붙어 있다).
+    파일 자체는 언제나 profile_user 의 드라이브에 저장된다."""
+    target = target if target is not None else profile_user
     field_name = f"{prefix}_file_id"
 
     if request.form.get(f"{prefix}_remove"):
-        setattr(profile_user, field_name, None)
+        setattr(target, field_name, None)
         return
 
     action = request.form.get(f"{prefix}_action")
@@ -130,14 +166,14 @@ def _apply_avatar_field(profile_user, prefix, allowed_check, folder_name):
             drive_services.remove_file_quietly(drive_services.absolute_path(storage_path))
             flash("올바른 파일 형식이 아니에요.", "error")
             return
-        setattr(profile_user, field_name, file.id)
+        setattr(target, field_name, file.id)
         return
 
     if action == "pick":
         file_id = request.form.get(f"{prefix}_file_id", type=int)
         file = File.query.filter_by(id=file_id, owner_id=profile_user.id, is_deleted=False).first() if file_id else None
         if file and allowed_check(file):
-            setattr(profile_user, field_name, file.id)
+            setattr(target, field_name, file.id)
         elif file:
             flash("올바른 파일 형식이 아니에요.", "error")
 
@@ -166,6 +202,13 @@ def edit_profile(username):
         # 프로필 영상: 레벨을 올려야 해금된다.
         if profile_user.level >= PROFILE_VIDEO_UNLOCK_LEVEL:
             _apply_avatar_field(profile_user, "profile_video", lambda f: f.is_video, "Profile")
+
+        # 배너 사진: 프로필 사진과 같은 급으로 본다(레벨 제한 없음).
+        # 배너 "색"은 사진이 없을 때 쓰는 대체 배경이라 기존대로 레벨 해금을 유지한다.
+        _apply_avatar_field(
+            profile_user, "banner", lambda f: f.is_image, "Profile", target=custom
+        )
+        _apply_banner_shape(custom)
 
         for field, needed_level in CUSTOMIZATION_UNLOCKS.items():
             if profile_user.level < needed_level:
@@ -205,4 +248,7 @@ def edit_profile(username):
         my_images=my_images,
         my_videos=my_videos,
         video_unlock_level=PROFILE_VIDEO_UNLOCK_LEVEL,
+        # 배너 편집기가 "드라이브에서 고르기"를 눌렀을 때 저장 전에도 미리보기를 띄우려면
+        # 파일 id -> 볼 수 있는 주소가 필요하다 (드라이브 미리보기는 소유자 전용이라 본인만 쓴다).
+        pick_urls={f.id: url_for("drive.view_file", file_id=f.id) for f in my_images},
     )

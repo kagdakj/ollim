@@ -5,6 +5,7 @@ from flask_login import current_user, login_required
 from sqlalchemy.orm import joinedload, selectinload
 
 from app.communities.models import Community, CommunityFolder, CommunityMember, member_has_permission
+from app.drive import images
 from app.drive import services as drive_services
 from app.drive.models import File
 from app.drive.services import absolute_path
@@ -323,20 +324,15 @@ def like(post_id):
     return redirect(request.referrer or url_for("posts.detail", post_id=post.id))
 
 
-@posts_bp.route("/file/<int:file_id>/view")
-@login_required
-def serve_file(file_id):
-    """게시물에 첨부된 파일 서빙 전용 엔드포인트.
+def _require_visible_file(file_id):
+    """게시물 첨부로 공개된 파일인지 확인하고 File 을 돌려준다. 아니면 404/403 으로 끝낸다.
 
-    drive.view_file 은 "내 드라이브"용이라 파일 소유자만 볼 수 있다.
-    게시물에 붙은 첨부파일은 그 게시물을 볼 수 있는 사람이면 누구나 봐야 하므로 분리한다.
-    (지금은 public/community/unlisted 는 모두 허용, private 만 작성자 전용으로 제한하는 단순 규칙)
+    같은 File 이 여러 게시물에 동시에 붙을 수 있어서(모델 주석 참고), 참조 중 아무거나 하나를
+    골라 판단하면 공개 게시물의 이미지가 막히거나 비공개 게시물의 파일이 새어나간다.
+    살아있는 참조 전부를 보고, 하나라도 private 이 아니면 공개된 파일로 취급한다.
     """
     file = File.query.filter_by(id=file_id, is_deleted=False).first_or_404()
 
-    # 같은 File 이 여러 게시물에 동시에 붙을 수 있어서(모델 주석 참고), 참조 중 아무거나 하나를
-    # 골라 판단하면 공개 게시물의 이미지가 막히거나 비공개 게시물의 파일이 새어나간다.
-    # 살아있는 참조 전부를 보고, 하나라도 private 이 아니면 공개된 파일로 취급한다.
     refs = (
         db.session.query(Post.visibility, Post.author_id)
         .join(PostFile, PostFile.post_id == Post.id)
@@ -349,6 +345,19 @@ def serve_file(file_id):
         author_ids = {author_id for _, author_id in refs}
         if current_user.id != file.owner_id and current_user.id not in author_ids:
             abort(403)
+    return file
+
+
+@posts_bp.route("/file/<int:file_id>/view")
+@login_required
+def serve_file(file_id):
+    """게시물에 첨부된 파일 서빙 전용 엔드포인트.
+
+    drive.view_file 은 "내 드라이브"용이라 파일 소유자만 볼 수 있다.
+    게시물에 붙은 첨부파일은 그 게시물을 볼 수 있는 사람이면 누구나 봐야 하므로 분리한다.
+    (지금은 public/community/unlisted 는 모두 허용, private 만 작성자 전용으로 제한하는 단순 규칙)
+    """
+    file = _require_visible_file(file_id)
 
     path = absolute_path(file.storage_path)
     # 드라이브의 파일 삭제는 소프트 삭제라서 File 행이 실제 바이트보다 오래 사는 일이 흔하다.
@@ -358,6 +367,36 @@ def serve_file(file_id):
 
     as_attachment = request.args.get("download") == "1"
     return send_file(path, download_name=file.original_name, as_attachment=as_attachment)
+
+
+@posts_bp.route("/file/<int:file_id>/poster", methods=["GET", "POST"])
+@login_required
+def file_poster(file_id):
+    """영상 첨부의 미리보기 한 장(포스터).
+
+    GET  : 캐시된 포스터를 준다. 아직 없으면 404 — 화면 쪽에서 그때 만들어 올린다.
+    POST : 브라우저가 <canvas> 로 뽑은 프레임을 캐시에 넣는다. 남의 영상 썸네일을
+           엉뚱한 그림으로 바꿔치기하지 못하도록 **파일 소유자만** 올릴 수 있다.
+    """
+    file = _require_visible_file(file_id)
+    if not file.is_video:
+        abort(404)
+
+    if request.method == "POST":
+        if file.owner_id != current_user.id:
+            abort(403)
+        upload = request.files.get("poster")
+        if not upload:
+            return jsonify(ok=False, error="이미지가 없습니다."), 400
+        if images.save_poster(file.id, upload.read()):
+            return jsonify(ok=True)
+        return jsonify(ok=False, error="미리보기를 저장하지 못했습니다."), 400
+
+    cached = images.poster_path(file.id)
+    if not os.path.isfile(cached):
+        abort(404)
+    # 영상 내용은 바뀌지 않으므로 포스터도 사실상 불변이다. 길게 캐시해도 안전하다.
+    return send_file(cached, mimetype="image/webp", max_age=604800)
 
 
 @posts_bp.route("/<int:post_id>/repost", methods=["POST"])

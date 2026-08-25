@@ -1,7 +1,7 @@
 {% import "_icons.html" as icons %}
 {% import "_avatar.html" as avatar_macro %}
-{% import "posts/_attachment.html" as attachment %}
-{% import "posts/_repost_preview.html" as repost_preview %}
+{% import "posts/_attachment.html" as attachment with context %}
+{% import "posts/_repost_preview.html" as repost_preview with context %}
 {% import "posts/_embeds.html" as embeds %}
 {# 필요한 컨텍스트: post, liked_ids(set) #}
 <article class="soft-card overflow-hidden p-3 sm:p-4" data-post-id="{{ post.id }}">
@@ -55,8 +55,11 @@
     {% if post.title %}
       <a href="{{ url_for('posts.detail', post_id=post.id) }}" class="user-text block text-base font-semibold text-neutral-900 hover:underline">{{ post.title }}</a>
     {% endif %}
-    {% if post.content %}
-      <div class="{{ 'mt-2' if post.title else '' }} prose-post text-sm leading-6 text-neutral-600">{{ post.content|markdown }}</div>
+    {# 본문에 붙여넣은 영상 주소는 아래 플레이어로 대체되므로 글에서는 빼고 그린다.
+       주소만 적어둔 글은 그러고 나면 아무것도 안 남는데, 그때 빈 상자가 남지 않도록 먼저 담아본다. #}
+    {% set body_html = post.content|markdown(hide_embedded=True) %}
+    {% if body_html %}
+      <div class="{{ 'mt-2' if post.title else '' }} prose-post text-sm leading-6 text-neutral-600">{{ body_html }}</div>
     {% endif %}
     {# 본문에 붙여넣은 유튜브/니코동 링크는 사이트를 떠나지 않고 바로 재생한다. #}
     {{ embeds.render(post.content, compact=True) }}

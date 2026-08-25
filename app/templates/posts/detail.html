@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
 {% import "_avatar.html" as avatar_macro %}
-{% import "posts/_attachment.html" as attachment %}
-{% import "posts/_repost_preview.html" as repost_preview %}
+{% import "posts/_attachment.html" as attachment with context %}
+{% import "posts/_repost_preview.html" as repost_preview with context %}
 {% import "posts/_embeds.html" as embeds %}
 {% block title %}{{ post.title or '게시물' }} · Ollim{% endblock %}
 
@@ -49,7 +49,8 @@
 
     <div class="px-4 py-4">
       {% if post.title %}<h1 class="user-text text-lg font-semibold text-neutral-900">{{ post.title }}</h1>{% endif %}
-      {% if post.content %}<div class="{{ 'mt-1' if post.title else '' }} prose-post text-sm text-neutral-600">{{ post.content|markdown }}</div>{% endif %}
+      {% set body_html = post.content|markdown(hide_embedded=True) %}
+      {% if body_html %}<div class="{{ 'mt-1' if post.title else '' }} prose-post text-sm text-neutral-600">{{ body_html }}</div>{% endif %}
       {# 본문에 붙여넣은 유튜브/니코동 링크는 사이트를 떠나지 않고 바로 재생한다. #}
       {{ embeds.render(post.content) }}
       {% if post.repost_of_id %}
