@@ -1,9 +1,22 @@
 import json
+import os
 import re
 from datetime import datetime
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, url_for
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    flash,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    url_for,
+)
 from flask_login import current_user, login_required
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.communities.models import (
     Community,
@@ -17,7 +30,7 @@ from app.communities.models import (
 from app.drive import services as drive_services
 from app.drive.models import File
 from app.extensions import db
-from app.posts.models import Post
+from app.posts.models import Post, PostFile
 from app.posts.services import liked_post_ids
 
 communities_bp = Blueprint("communities", __name__)
@@ -30,6 +43,11 @@ DEFAULT_ROLES = [
 ]
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,49}$")
+
+# 뱃지 색은 템플릿에서 style="background:{{ badge.color }}22" 로 그대로 들어간다.
+# 검증하지 않으면 멤버 목록을 보는 모든 사람에게 CSS 가 주입된다.
+BADGE_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+DEFAULT_BADGE_COLOR = "#f59e0b"
 
 
 @communities_bp.route("/")
@@ -107,11 +125,21 @@ def detail(slug):
     query = Post.query.filter_by(community_id=community.id, is_deleted=False)
     if folder_id:
         query = query.filter_by(folder_id=folder_id)
-    posts = query.order_by(Post.created_at.desc()).all()
+    posts = (
+        query.options(
+            joinedload(Post.author),
+            joinedload(Post.community),
+            selectinload(Post.attachments).joinedload(PostFile.file),
+        )
+        .order_by(Post.created_at.desc())
+        .limit(current_app.config["POSTS_PER_PAGE"])
+        .all()
+    )
 
     is_member = False
     can_manage = False
     can_manage_members = False
+    can_manage_folders = False
     pending_join_request = None
     if current_user.is_authenticated:
         is_member = (
@@ -120,6 +148,7 @@ def detail(slug):
         )
         can_manage = member_has_permission(current_user.id, community.id, "community.manage")
         can_manage_members = member_has_permission(current_user.id, community.id, "member.manage")
+        can_manage_folders = member_has_permission(current_user.id, community.id, "folder.manage")
         if not is_member:
             pending_join_request = CommunityJoinRequest.query.filter_by(
                 community_id=community.id, user_id=current_user.id, status="pending"
@@ -142,6 +171,7 @@ def detail(slug):
         is_member=is_member,
         can_manage=can_manage,
         can_manage_members=can_manage_members,
+        can_manage_folders=can_manage_folders,
         pending_join_request=pending_join_request,
         pending_join_count=pending_join_count,
         liked_ids=liked_post_ids(current_user, posts),
@@ -155,7 +185,11 @@ def banner(slug):
     if not community.banner_file_id:
         abort(404)
     file = File.query.filter_by(id=community.banner_file_id, is_deleted=False).first_or_404()
-    return send_file(drive_services.absolute_path(file.storage_path), download_name=file.original_name, as_attachment=False)
+    path = drive_services.absolute_path(file.storage_path)
+    # 드라이브에서 실제 파일만 사라지고 File 행은 남는 경우가 있다. 그대로 두면 FileNotFoundError -> 500.
+    if not os.path.isfile(path):
+        abort(404)
+    return send_file(path, download_name=file.original_name, as_attachment=False)
 
 
 @communities_bp.route("/<slug>/icon")
@@ -165,7 +199,10 @@ def icon(slug):
     if not community.icon_file_id:
         abort(404)
     file = File.query.filter_by(id=community.icon_file_id, is_deleted=False).first_or_404()
-    return send_file(drive_services.absolute_path(file.storage_path), download_name=file.original_name, as_attachment=False)
+    path = drive_services.absolute_path(file.storage_path)
+    if not os.path.isfile(path):
+        abort(404)
+    return send_file(path, download_name=file.original_name, as_attachment=False)
 
 
 @communities_bp.route("/<slug>/join", methods=["POST"])
@@ -189,8 +226,15 @@ def join(slug):
             flash("가입 요청을 다시 보냈어요.", "success")
         else:
             db.session.add(CommunityJoinRequest(community_id=community.id, user_id=current_user.id))
-            db.session.commit()
-            flash("가입 요청을 보냈어요. 관리자가 승인하면 멤버가 돼요.", "success")
+            try:
+                db.session.commit()
+            except IntegrityError:
+                # 가입 버튼 더블클릭이면 uq_community_join_request 에 걸린다.
+                # 먼저 들어간 요청이 이미 있는 것이므로 그걸 그대로 쓴다.
+                db.session.rollback()
+                flash("이미 가입 요청을 보냈어요. 관리자의 승인을 기다려주세요.", "info")
+            else:
+                flash("가입 요청을 보냈어요. 관리자가 승인하면 멤버가 돼요.", "success")
         return redirect(url_for("communities.detail", slug=slug))
 
     member_role = CommunityRole.query.filter_by(community_id=community.id, name="Member").first()
@@ -201,7 +245,12 @@ def join(slug):
             role_id=member_role.id if member_role else None,
         )
     )
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        # 더블클릭이면 uq_community_user 에 걸린다. 이미 멤버인 것과 같으니 조용히 넘어간다.
+        db.session.rollback()
+        return redirect(url_for("communities.detail", slug=slug))
     flash(f"{community.name} 커뮤니티에 가입했습니다.", "success")
 
     from app.achievements.services import check_and_award
@@ -236,6 +285,9 @@ def approve_join_request(slug, request_id):
         return redirect(url_for("communities.detail", slug=slug))
 
     join_request = CommunityJoinRequest.query.filter_by(id=request_id, community_id=community.id).first_or_404()
+    if join_request.status != "pending":
+        # 열어둔 탭이나 더블클릭으로 이미 거절/승인된 요청을 다시 뒤집는 걸 막는다.
+        abort(409)
     join_request.status = "approved"
     if not CommunityMember.query.filter_by(community_id=community.id, user_id=join_request.user_id).first():
         member_role = CommunityRole.query.filter_by(community_id=community.id, name="Member").first()
@@ -268,6 +320,8 @@ def reject_join_request(slug, request_id):
         return redirect(url_for("communities.detail", slug=slug))
 
     join_request = CommunityJoinRequest.query.filter_by(id=request_id, community_id=community.id).first_or_404()
+    if join_request.status != "pending":
+        abort(409)
     join_request.status = "rejected"
     db.session.commit()
     flash("가입 요청을 거절했습니다.", "success")
@@ -288,16 +342,24 @@ def settings(slug):
         if action == "banner":
             file_id = request.form.get("banner_file_id", type=int)
             file = File.query.filter_by(id=file_id, owner_id=current_user.id, is_deleted=False).first() if file_id else None
-            community.banner_file_id = file.id if file else None
-            db.session.commit()
-            flash("배너를 변경했어요." if file else "배너를 제거했어요.", "success")
+            # 고른 파일을 못 찾았는데 "제거"로 처리해 버리면, 실패한 건지 일부러 지운 건지
+            # 구분이 안 된 채로 멀쩡하던 배너까지 같이 날아간다. 빈 값일 때만 제거로 본다.
+            if file_id and not file:
+                flash("고른 이미지를 찾을 수 없어요. 배너는 그대로 뒀어요.", "error")
+            else:
+                community.banner_file_id = file.id if file else None
+                db.session.commit()
+                flash("배너를 변경했어요." if file else "배너를 제거했어요.", "success")
 
         elif action == "icon":
             file_id = request.form.get("icon_file_id", type=int)
             file = File.query.filter_by(id=file_id, owner_id=current_user.id, is_deleted=False).first() if file_id else None
-            community.icon_file_id = file.id if file else None
-            db.session.commit()
-            flash("아이콘을 변경했어요." if file else "아이콘을 제거했어요.", "success")
+            if file_id and not file:
+                flash("고른 이미지를 찾을 수 없어요. 아이콘은 그대로 뒀어요.", "error")
+            else:
+                community.icon_file_id = file.id if file else None
+                db.session.commit()
+                flash("아이콘을 변경했어요." if file else "아이콘을 제거했어요.", "success")
 
         elif action == "join_policy":
             policy = request.form.get("join_policy")
@@ -346,12 +408,16 @@ def create_badge(slug):
         flash("뱃지 이름을 입력해주세요.", "error")
         return redirect(url_for("communities.settings", slug=slug))
 
+    color = request.form.get("color", "").strip()
+    if not BADGE_COLOR_RE.match(color):
+        color = DEFAULT_BADGE_COLOR
+
     db.session.add(
         CommunityBadge(
             community_id=community.id,
             name=name,
             emoji=request.form.get("emoji", "🏅").strip() or "🏅",
-            color=request.form.get("color", "#f59e0b").strip() or "#f59e0b",
+            color=color,
             description=request.form.get("description", "").strip(),
         )
     )

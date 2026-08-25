@@ -28,8 +28,16 @@ class User(db.Model, UserMixin):
     bio = db.Column(db.Text)
 
     # 프로필 사진 / 프로필 영상도 결국 drive.File 한 장(개)일 뿐이라는 것이 Ollim의 핵심 아이디어.
-    avatar_file_id = db.Column(db.Integer, db.ForeignKey("files.id"), nullable=True)
-    profile_video_file_id = db.Column(db.Integer, db.ForeignKey("files.id"), nullable=True)
+    #
+    # files.owner_id 가 users 를 가리키고 여기서 다시 files 를 가리켜 순환 참조가 된다.
+    # use_alter 로 "알고 있는 순환"이라고 표시해 두지 않으면 SQLAlchemy 가 테이블 생성/삭제
+    # 순서를 정하지 못해 경고를 내고, ALTER 를 요구하는 백엔드에서는 아예 DDL 이 깨진다.
+    avatar_file_id = db.Column(
+        db.Integer, db.ForeignKey("files.id", use_alter=True, name="fk_users_avatar_file"), nullable=True
+    )
+    profile_video_file_id = db.Column(
+        db.Integer, db.ForeignKey("files.id", use_alter=True, name="fk_users_profile_video_file"), nullable=True
+    )
 
     points = db.Column(db.Integer, default=0, nullable=False)
     level = db.Column(db.Integer, default=1, nullable=False)
@@ -58,6 +66,18 @@ class User(db.Model, UserMixin):
     def is_site_admin(self) -> bool:
         """서버 최고 관리자 여부. username 기준이라 계정을 새로 만들어도 항상 이 아이디만 해당된다."""
         return self.username == SITE_ADMIN_USERNAME
+
+    @property
+    def is_active(self) -> bool:
+        """UserMixin.is_active 는 무조건 True 라서, 덮어쓰지 않으면 정지된 계정도 그대로 로그인된다."""
+        return bool(self.is_active_account)
+
+    @property
+    def can_show_profile_video(self) -> bool:
+        """템플릿이 해금 레벨 숫자를 따로 들고 있으면 상수가 바뀌었을 때 서로 어긋난다. 판정은 여기 한 곳에서만."""
+        from app.users.routes import PROFILE_VIDEO_UNLOCK_LEVEL
+
+        return bool(self.profile_video_file_id) and (self.level or 0) >= PROFILE_VIDEO_UNLOCK_LEVEL
 
     def __repr__(self) -> str:  # pragma: no cover
         return f"<User {self.username}>"

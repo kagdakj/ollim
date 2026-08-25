@@ -40,9 +40,14 @@ class Community(db.Model):
 
     @property
     def member_count(self) -> int:
-        # members 는 lazy="dynamic" 이 아니라 항상 리스트로 로드된다 (list.count 는
-        # 인자가 필요해서 hasattr(..., "count") 체크로는 AppenderQuery 와 구분이 안 됨).
-        return len(self.members)
+        # 커뮤니티 목록/둘러보기는 이 값을 커뮤니티마다 부른다. len(self.members) 로 세면
+        # 모든 유저가 속한 공식 커뮤니티 때문에 화면 한 번에 멤버 테이블 전체가 올라온다.
+        return (
+            db.session.query(db.func.count(CommunityMember.id))
+            .filter(CommunityMember.community_id == self.id)
+            .scalar()
+            or 0
+        )
 
 
 class CommunityRole(db.Model):

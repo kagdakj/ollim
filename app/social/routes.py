@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from flask import Blueprint, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
@@ -11,6 +13,14 @@ social_bp = Blueprint("social", __name__)
 
 def _wants_json():
     return request.headers.get("X-Requested-With") == "fetch"
+
+
+def _back_to(fallback):
+    """Referer 는 요청을 보낸 쪽이 마음대로 채워넣을 수 있으니, 우리 호스트에서 온 것만 믿는다."""
+    referrer = request.referrer
+    if referrer and urlsplit(referrer).netloc == request.host:
+        return referrer
+    return fallback
 
 
 @social_bp.route("/")
@@ -89,7 +99,7 @@ def follow(username):
             following=True,
             follower_count=services.follower_count(target.id),
         )
-    return redirect(request.referrer or url_for("users.profile", username=username))
+    return redirect(_back_to(url_for("users.profile", username=username)))
 
 
 @social_bp.route("/unfollow/<username>", methods=["POST"])
@@ -103,7 +113,7 @@ def unfollow(username):
             following=False,
             follower_count=services.follower_count(target.id),
         )
-    return redirect(request.referrer or url_for("users.profile", username=username))
+    return redirect(_back_to(url_for("users.profile", username=username)))
 
 
 @social_bp.route("/notifications")

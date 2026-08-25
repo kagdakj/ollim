@@ -2,6 +2,7 @@ import os
 
 from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.communities.models import Community, CommunityFolder, CommunityMember, member_has_permission
 from app.drive import services as drive_services
@@ -21,7 +22,7 @@ def _wants_json():
 def _comment_payload(comment):
     """Serialize a comment, including the author's selected profile media."""
     author = comment.author
-    has_profile_video = bool(author.profile_video_file_id and author.level >= 15)
+    has_profile_video = bool(author.can_show_profile_video)
     return {
         "id": comment.id,
         "author_display": author.display,
@@ -37,83 +38,128 @@ def _comment_payload(comment):
     }
 
 
+def _can_post_to(community):
+    """이 커뮤니티에 글을 쓸 수 있는 사람인지. 멤버이거나 post.create 권한이 있으면 된다."""
+    if member_has_permission(current_user.id, community.id, "post.create"):
+        return True
+    return (
+        CommunityMember.query.filter_by(community_id=community.id, user_id=current_user.id).first()
+        is not None
+    )
+
+
 @posts_bp.route("/new", methods=["GET", "POST"])
 @login_required
 def new():
     community_slug = request.args.get("community") or request.form.get("community_slug")
     community = Community.query.filter_by(slug=community_slug).first() if community_slug else None
 
+    # slug 는 쿼리스트링/폼에서 그대로 넘어오므로, 여기서 막지 않으면 가입한 적도 없는
+    # (특히 승인제) 커뮤니티에 아무나 글을 밀어넣을 수 있다. GET(작성 화면)과 POST(게시) 양쪽 모두 차단.
+    if community and not _can_post_to(community):
+        abort(403)
+
     if request.method == "POST":
         title = request.form.get("title", "").strip()
         content = request.form.get("content", "").strip()
-        file_ids = request.form.getlist("file_ids", type=int)
+
+        # 캐러셀 순서는 사용자가 고른 순서여야 하는데, 체크박스는 언제나 DOM 순서로 제출돼서
+        # 그 순서를 보존하지 못한다. 그래서 화면이 관리하는 선택 순서(file_ids_ordered)를 우선 쓰고,
+        # 스크립트가 안 도는 환경에서는 예전처럼 체크박스 목록으로 되돌아간다.
+        ordered_raw = request.form.get("file_ids_ordered", "")
+        file_ids = (
+            list(dict.fromkeys(int(v) for v in ordered_raw.split(",") if v.isdigit()))
+            if ordered_raw
+            else request.form.getlist("file_ids", type=int)
+        )
+
         folder_id = request.form.get("folder_id", type=int)
+        # folder_id 도 폼 값이라, 이 커뮤니티의 폴더가 맞는지 확인하지 않으면
+        # 남의 커뮤니티 사이드바 폴더에 게시물을 꽂아 넣을 수 있다.
+        folder = (
+            CommunityFolder.query.filter_by(id=folder_id, community_id=community.id).first()
+            if community and folder_id
+            else None
+        )
 
-        # "빠른 업로드": 드라이브에 미리 올려두지 않은 파일도, 게시물 작성 화면에서 바로 올려서
-        # 같은 게시물에 붙일 수 있게 한다. 실제로는 내 드라이브 최상위에 그대로 저장되는 File이라서
-        # 게시 후 드라이브에서도 똑같이 보이고 관리할 수 있다 (Drive-first 원칙 유지).
-        quick_files = [f for f in request.files.getlist("quick_upload") if f and f.filename]
-        quick_file_rows = []
-        for f in quick_files:
-            storage_path, size, checksum = drive_services.save_upload(f, current_user.username, "")
-            mime_type = f.mimetype or drive_services.guess_mime(f.filename)
-            new_file = File(
-                owner_id=current_user.id,
-                storage_path=storage_path,
-                mime_type=mime_type,
-                size=size,
-                checksum=checksum,
-            )
-            db.session.add(new_file)
-            quick_file_rows.append(new_file)
-        if quick_file_rows:
-            db.session.flush()
+        # 빠른 업로드 바이트는 커밋 전에 이미 디스크에 쓰이기 때문에, 중간에 실패하면
+        # 행과 파일이 따로 놀며 고아가 된다. 실패 시 둘 다 되돌린다.
+        written_paths = []
+        try:
+            # "빠른 업로드": 드라이브에 미리 올려두지 않은 파일도, 게시물 작성 화면에서 바로 올려서
+            # 같은 게시물에 붙일 수 있게 한다. 실제로는 내 드라이브 최상위에 그대로 저장되는 File이라서
+            # 게시 후 드라이브에서도 똑같이 보이고 관리할 수 있다 (Drive-first 원칙 유지).
+            quick_files = [f for f in request.files.getlist("quick_upload") if f and f.filename]
+            quick_file_rows = []
+            for f in quick_files:
+                storage_path, size, checksum = drive_services.save_upload(f, current_user.username, "")
+                written_paths.append(storage_path)
+                mime_type = f.mimetype or drive_services.guess_mime(f.filename)
+                new_file = File(
+                    owner_id=current_user.id,
+                    storage_path=storage_path,
+                    mime_type=mime_type,
+                    size=size,
+                    checksum=checksum,
+                )
+                db.session.add(new_file)
+                quick_file_rows.append(new_file)
+            if quick_file_rows:
+                db.session.flush()
 
-        # 파일 첨부는 이제 선택사항. 대신 파일도 없고 글도 하나도 없으면 빈 게시물이라 막는다.
-        if not file_ids and not quick_file_rows and not title and not content:
-            flash("파일을 첨부하거나, 글을 작성해주세요.", "error")
-        else:
-            files = File.query.filter(
-                File.id.in_(file_ids),
-                File.owner_id == current_user.id,
-                File.is_deleted.is_(False),
-            ).all()
-            files_by_id = {f.id: f for f in files}
+            # 파일 첨부는 이제 선택사항. 대신 파일도 없고 글도 하나도 없으면 빈 게시물이라 막는다.
+            if not file_ids and not quick_file_rows and not title and not content:
+                flash("파일을 첨부하거나, 글을 작성해주세요.", "error")
+            else:
+                files = File.query.filter(
+                    File.id.in_(file_ids),
+                    File.owner_id == current_user.id,
+                    File.is_deleted.is_(False),
+                ).all()
+                files_by_id = {f.id: f for f in files}
 
-            post = Post(
-                author_id=current_user.id,
-                community_id=community.id if community else None,
-                folder_id=folder_id if community else None,
-                title=title or None,
-                content=content or None,
-                visibility="community" if community else "public",
-            )
-            db.session.add(post)
-            db.session.flush()
+                post = Post(
+                    author_id=current_user.id,
+                    community_id=community.id if community else None,
+                    folder_id=folder.id if folder else None,
+                    title=title or None,
+                    content=content or None,
+                    visibility="community" if community else "public",
+                )
+                db.session.add(post)
+                db.session.flush()
 
-            position = 0
-            for file_id in file_ids:
-                file = files_by_id.get(file_id)
-                if file:
+                position = 0
+                for file_id in file_ids:
+                    file = files_by_id.get(file_id)
+                    if file:
+                        db.session.add(PostFile(post_id=post.id, file_id=file.id, position=position))
+                        position += 1
+                for file in quick_file_rows:
                     db.session.add(PostFile(post_id=post.id, file_id=file.id, position=position))
                     position += 1
-            for file in quick_file_rows:
-                db.session.add(PostFile(post_id=post.id, file_id=file.id, position=position))
-                position += 1
 
-            db.session.commit()
+                db.session.commit()
+                # 여기까지 오면 파일과 참조가 함께 확정된다. 뒤(업적 처리)에서 터지더라도
+                # 이미 게시된 글이 참조하는 바이트를 지우면 안 되므로 되돌림 대상에서 뺀다.
+                written_paths.clear()
 
-            from app.achievements.services import award_points, check_and_award
+                from app.achievements.services import award_points, check_and_award
 
-            award_points(current_user, 10, reason="post_create")
-            check_and_award(current_user)
-            db.session.commit()
+                award_points(current_user, 10, reason="post_create")
+                check_and_award(current_user)
+                db.session.commit()
 
-            flash("게시물을 올렸습니다. (+10 XP)", "success")
+                flash("게시물을 올렸습니다. (+10 XP)", "success")
 
-            if community:
-                return redirect(url_for("communities.detail", slug=community.slug))
-            return redirect(url_for("users.profile", username=current_user.username))
+                if community:
+                    return redirect(url_for("communities.detail", slug=community.slug))
+                return redirect(url_for("users.profile", username=current_user.username))
+        except Exception:
+            db.session.rollback()
+            for storage_path in written_paths:
+                drive_services.remove_file_quietly(drive_services.absolute_path(storage_path))
+            raise
 
     my_files = (
         File.query.filter_by(owner_id=current_user.id, is_deleted=False)
@@ -146,9 +192,12 @@ def new():
                 preselected_ids.add(f.id)
         elif os.path.isdir(abs_path):
             prefix = drive_services.relative_to_storage_root(abs_path)
+            # 폴더 이름에 흔히 들어가는 "_" 는 LIKE 에서 아무 글자나 매칭하는 와일드카드라,
+            # 그대로 두면 "my_pics" 패턴이 "myXpics" 같은 다른 폴더까지 끌어온다.
+            escaped_prefix = prefix.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             rows = File.query.filter(
                 File.owner_id == current_user.id,
-                File.storage_path.like(f"{prefix}/%"),
+                File.storage_path.like(f"{escaped_prefix}/%", escape="\\"),
                 File.is_deleted.is_(False),
             ).all()
             preselected_ids.update(f.id for f in rows)
@@ -184,8 +233,20 @@ def detail(post_id):
         post.view_count = (post.view_count or 0) + 1
         db.session.commit()
 
+    # 템플릿이 캐러셀에서 att.file 을 장마다 꺼내 써서, 그냥 두면 첨부 수만큼 쿼리가 더 나간다.
+    # 위 조회수 커밋이 세션을 만료시키므로 반드시 커밋 뒤에 붙여야 렌더링까지 살아남는다.
+    post = (
+        Post.query.options(selectinload(Post.attachments).joinedload(PostFile.file))
+        .filter_by(id=post_id, is_deleted=False)
+        .first_or_404()
+    )
+
+    # 댓글마다 author 를 꺼내 쓰므로(템플릿의 아바타/이름), 미리 붙여서 댓글 수만큼의 추가 쿼리를 막는다.
     comments = (
-        Comment.query.filter_by(post_id=post.id, is_deleted=False).order_by(Comment.created_at.asc()).all()
+        Comment.query.options(joinedload(Comment.author))
+        .filter_by(post_id=post.id, is_deleted=False)
+        .order_by(Comment.created_at.asc())
+        .all()
     )
     liked = False
     if current_user.is_authenticated:
@@ -270,20 +331,31 @@ def serve_file(file_id):
     (지금은 public/community/unlisted 는 모두 허용, private 만 작성자 전용으로 제한하는 단순 규칙)
     """
     file = File.query.filter_by(id=file_id, is_deleted=False).first_or_404()
-    attachment = PostFile.query.filter_by(file_id=file.id).first()
-    if not attachment:
-        abort(404)
 
-    post = attachment.post
-    if post.is_deleted:
+    # 같은 File 이 여러 게시물에 동시에 붙을 수 있어서(모델 주석 참고), 참조 중 아무거나 하나를
+    # 골라 판단하면 공개 게시물의 이미지가 막히거나 비공개 게시물의 파일이 새어나간다.
+    # 살아있는 참조 전부를 보고, 하나라도 private 이 아니면 공개된 파일로 취급한다.
+    refs = (
+        db.session.query(Post.visibility, Post.author_id)
+        .join(PostFile, PostFile.post_id == Post.id)
+        .filter(PostFile.file_id == file.id, Post.is_deleted.is_(False))
+        .all()
+    )
+    if not refs:
         abort(404)
-    if post.visibility == "private" and current_user.id != post.author_id:
-        abort(403)
+    if all(visibility == "private" for visibility, _ in refs):
+        author_ids = {author_id for _, author_id in refs}
+        if current_user.id != file.owner_id and current_user.id not in author_ids:
+            abort(403)
+
+    path = absolute_path(file.storage_path)
+    # 드라이브의 파일 삭제는 소프트 삭제라서 File 행이 실제 바이트보다 오래 사는 일이 흔하다.
+    # 그대로 send_file 에 넘기면 FileNotFoundError 로 500 이 난다.
+    if not os.path.isfile(path):
+        abort(404)
 
     as_attachment = request.args.get("download") == "1"
-    return send_file(
-        absolute_path(file.storage_path), download_name=file.original_name, as_attachment=as_attachment
-    )
+    return send_file(path, download_name=file.original_name, as_attachment=as_attachment)
 
 
 @posts_bp.route("/<int:post_id>/repost", methods=["POST"])
@@ -379,8 +451,12 @@ def comment(post_id):
 def comments_json(post_id):
     """댓글창(하단 시트)을 열 때 홈/커뮤니티 피드에서 새로고침 없이 댓글 목록을 불러오기 위한 엔드포인트."""
     post = Post.query.filter_by(id=post_id, is_deleted=False).first_or_404()
+    # _comment_payload 가 댓글마다 author 를 건드리므로, 미리 붙여서 N+1 을 막는다.
     comments = (
-        Comment.query.filter_by(post_id=post.id, is_deleted=False).order_by(Comment.created_at.asc()).all()
+        Comment.query.options(joinedload(Comment.author))
+        .filter_by(post_id=post.id, is_deleted=False)
+        .order_by(Comment.created_at.asc())
+        .all()
     )
     liked = Like.query.filter_by(post_id=post.id, user_id=current_user.id).first() is not None
     return jsonify(

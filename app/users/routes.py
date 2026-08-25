@@ -1,3 +1,6 @@
+import os
+import re
+
 from flask import Blueprint, abort, flash, redirect, render_template, request, send_file, url_for
 from flask_login import current_user, login_required
 
@@ -22,6 +25,22 @@ CUSTOMIZATION_UNLOCKS = {
 # 프로필 사진은 기본적으로 누구나 바로 편집 가능. 프로필 "영상"은 이 레벨부터 해금.
 PROFILE_VIDEO_UNLOCK_LEVEL = 15
 
+# 이 값들은 프로필 화면의 style= 속성 안에 그대로 들어가므로, 형식이 조금이라도 어긋나면
+# 그 프로필을 보는 모든 사람에게 CSS 를 주입할 수 있다. 정해진 형태만 통과시킨다.
+HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+COLOR_FIELDS = {"banner_color", "accent_color"}
+ALLOWED_CUSTOMIZATION_VALUES = {
+    "layout": {"grid", "list", "mosaic"},
+    "theme": {"default", "dark", "pastel"},
+}
+
+
+def _is_valid_customization(field, value):
+    """모르는 필드는 통과시키지 않는다 — 새 항목을 추가하면 여기도 같이 정의해야 한다."""
+    if field in COLOR_FIELDS:
+        return bool(HEX_COLOR_RE.match(value))
+    return value in ALLOWED_CUSTOMIZATION_VALUES.get(field, ())
+
 
 @users_bp.route("/<username>")
 @login_required
@@ -43,6 +62,8 @@ def profile(username):
         "users/profile.html",
         profile_user=profile_user,
         posts=posts,
+        # posts 는 60개까지만 가져오므로, 게시물 수는 따로 세지 않으면 60에서 멈춘다.
+        post_count=Post.query.filter_by(author_id=profile_user.id, is_deleted=False).count(),
         is_self=is_self,
         is_following=is_following,
         follower_count=social_services.follower_count(profile_user.id),
@@ -58,7 +79,11 @@ def avatar(username):
     if not user.avatar_file_id:
         abort(404)
     file = File.query.filter_by(id=user.avatar_file_id, is_deleted=False).first_or_404()
-    return send_file(drive_services.absolute_path(file.storage_path), as_attachment=False)
+    path = drive_services.absolute_path(file.storage_path)
+    # File 행만 남고 실제 파일이 사라진 경우. 여기서 500 이 나면 아바타가 걸린 모든 페이지가 깨진다.
+    if not os.path.isfile(path):
+        abort(404)
+    return send_file(path, as_attachment=False)
 
 
 @users_bp.route("/_profile-video/<username>")
@@ -68,7 +93,10 @@ def profile_video(username):
     if not user.profile_video_file_id or user.level < PROFILE_VIDEO_UNLOCK_LEVEL:
         abort(404)
     file = File.query.filter_by(id=user.profile_video_file_id, is_deleted=False).first_or_404()
-    return send_file(drive_services.absolute_path(file.storage_path), as_attachment=False)
+    path = drive_services.absolute_path(file.storage_path)
+    if not os.path.isfile(path):
+        abort(404)
+    return send_file(path, as_attachment=False)
 
 
 def _apply_avatar_field(profile_user, prefix, allowed_check, folder_name):
@@ -95,6 +123,9 @@ def _apply_avatar_field(profile_user, prefix, allowed_check, folder_name):
         db.session.add(file)
         db.session.flush()
         if not allowed_check(file):
+            # 거절해놓고 그냥 돌아가면 File 행과 실제 파일이 남아 업로드 업적까지 올라간다.
+            db.session.delete(file)
+            drive_services.remove_file_quietly(drive_services.absolute_path(storage_path))
             flash("올바른 파일 형식이 아니에요.", "error")
             return
         setattr(profile_user, field_name, file.id)
@@ -138,7 +169,7 @@ def edit_profile(username):
             if profile_user.level < needed_level:
                 continue
             value = request.form.get(field)
-            if value is not None and value != "":
+            if value and _is_valid_customization(field, value):
                 setattr(custom, field, value)
 
         custom.show_achievements = bool(request.form.get("show_achievements"))

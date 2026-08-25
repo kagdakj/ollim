@@ -5,6 +5,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}Ollim{% endblock %}</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -77,7 +78,10 @@
         <a href="{{ url_for('auth.settings') }}" class="nav-item text-sm">
           {{ icons.icon('settings', size=20) }}<span>계정 설정</span>
         </a>
-        <a href="{{ url_for('auth.logout') }}" class="px-3 py-2 text-sm text-neutral-500 transition hover:text-neutral-800">로그아웃</a>
+        <!-- 로그아웃은 상태를 바꾸므로 POST 여야 한다. GET 이면 다른 사이트가 <img src>로 걸어두는 것만으로 로그아웃시킬 수 있다. -->
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <button type="submit" class="w-full px-3 py-2 text-left text-sm text-neutral-500 transition hover:text-neutral-800">로그아웃</button>
+        </form>
       </div>
     </aside>
 
@@ -124,7 +128,9 @@
               <a href="{{ url_for(endpoint) }}" class="nav-item" @click="mobileMenu = false">{{ icons.icon(icon_name, size=20) }}<span>{{ label }}</span></a>
             {% endfor %}
           </nav>
-          <a href="{{ url_for('auth.logout') }}" class="mt-auto nav-item text-red-600" @click="mobileMenu = false">{{ icons.icon('logout', size=20) }}<span>로그아웃</span></a>
+          <form method="post" action="{{ url_for('auth.logout') }}" class="mt-auto">
+            <button type="submit" class="nav-item w-full text-red-600" @click="mobileMenu = false">{{ icons.icon('logout', size=20) }}<span>로그아웃</span></button>
+          </form>
         </aside>
       </div>
 
@@ -247,6 +253,40 @@
   <script>
     // ---- 좋아요 / 댓글창을 새로고침 없이 처리하기 위한 공용 헬퍼 ----
     window.Ollim = window.Ollim || {};
+
+    // ---- CSRF ----
+    // 사이트 전체에 CSRFProtect 가 걸려 있다. 폼이 수십 개라 템플릿마다 hidden input 을 넣는 대신
+    // 여기서 한 번에 붙인다. 제출 직전(capture 단계)에도 한 번 더 보기 때문에 스크립트가
+    // 나중에 만들어낸 폼도 빠지지 않는다.
+    Ollim.csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
+
+    Ollim.attachCsrf = function (form) {
+      if (!form || form.querySelector('input[name="csrf_token"]')) return;
+      const el = document.createElement("input");
+      el.type = "hidden";
+      el.name = "csrf_token";
+      el.value = Ollim.csrfToken;
+      form.appendChild(el);
+    };
+
+    // 드라이브처럼 GET 폼에 formmethod="post" 버튼을 달아 쓰는 곳이 있어서
+    // 폼의 method 만 봐서는 POST 제출을 놓친다. 실제로 무엇으로 나가는지를 본다.
+    document.addEventListener("submit", (event) => {
+      const submitter = event.submitter;
+      const method =
+        (submitter && submitter.getAttribute("formmethod")) || event.target.getAttribute("method") || "get";
+      if (method.toLowerCase() === "post") Ollim.attachCsrf(event.target);
+    }, true);
+
+    document.addEventListener("DOMContentLoaded", () => {
+      document.querySelectorAll("form").forEach((form) => {
+        if ((form.getAttribute("method") || "get").toLowerCase() === "post") Ollim.attachCsrf(form);
+      });
+    });
+
+    document.addEventListener("htmx:configRequest", (event) => {
+      event.detail.headers["X-CSRFToken"] = Ollim.csrfToken;
+    });
     // 페이지가 막 로드된 시점: 모바일 브라우저의 "고스트 클릭"(직전 페이지에서 탭한 좌표에
     // 새 페이지가 그려진 뒤 대략 300ms 후 같은 좌표로 재발생하는 click 이벤트)이 하필 그 자리에
     // 있던 댓글 버튼을 눌러, 페이지 로드 직후 댓글창이 저절로 열리는 문제를 막기 위한 가드.
@@ -260,7 +300,7 @@
     };
 
     function csrfHeaders(extra) {
-      return Object.assign({ "X-Requested-With": "fetch" }, extra || {});
+      return Object.assign({ "X-Requested-With": "fetch", "X-CSRFToken": Ollim.csrfToken }, extra || {});
     }
 
     // 좋아요 버튼(탭) : 좋아요/취소 토글. btn 안의 [data-role=count] 텍스트와 아이콘 filled 상태를 갱신한다.

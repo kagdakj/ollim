@@ -23,7 +23,7 @@
     </div>
 
     <div class="flex flex-wrap items-center gap-x-4 gap-y-3 mt-5 pt-4 border-t border-neutral-100 text-sm">
-      <div><span class="font-semibold">{{ posts|length }}</span> <span class="text-neutral-400">게시물</span></div>
+      <div><span class="font-semibold">{{ post_count }}</span> <span class="text-neutral-400">게시물</span></div>
       <a href="{{ url_for('social.following_of', username=profile_user.username) }}" class="hover:underline">
         <span class="font-semibold">{{ following_count }}</span> <span class="text-neutral-400">팔로잉</span>
       </a>

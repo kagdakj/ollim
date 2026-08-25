@@ -1,8 +1,8 @@
 import os
 
-from flask import Flask, render_template
+from flask import Flask, jsonify, render_template, request
 
-from app.extensions import db, login_manager, migrate
+from app.extensions import csrf, db, login_manager, migrate
 from app.middleware import PrefixMiddleware
 from config import Config, sqlite_database_path
 
@@ -30,6 +30,10 @@ def create_app(config_class=Config):
     db.init_app(app)
     migrate.init_app(app, db)
     login_manager.init_app(app)
+    # 사이트 전체 CSRF 보호. 이게 없으면 다른 사이트에 심어둔 폼 하나로 로그인한 사용자의
+    # 폴더를 지우거나 계정 이메일을 바꿀 수 있다. 토큰은 base.html 의 스크립트가
+    # 모든 POST 폼과 fetch 요청에 자동으로 붙인다.
+    csrf.init_app(app)
     login_manager.login_view = "auth.login"
     login_manager.login_message = "로그인이 필요합니다."
     login_manager.login_message_category = "info"
@@ -75,12 +79,34 @@ def create_app(config_class=Config):
     app.jinja_env.filters["markdown"] = render_markdown
 
     # --- 에러 핸들러 ---
+    def _wants_json():
+        """업로드처럼 fetch/XHR 로 부른 요청인지. 오류 HTML 을 돌려주면 화면이 깨진다."""
+        return (
+            request.headers.get("X-Requested-With")
+            or request.accept_mimetypes.best == "application/json"
+        )
+
     @app.errorhandler(404)
     def not_found(_e):
+        if _wants_json():
+            return jsonify(ok=False, error="찾을 수 없습니다."), 404
         return render_template("errors/404.html"), 404
+
+    @app.errorhandler(413)
+    def too_large(_e):
+        """업로드 용량 초과. 예전엔 핸들러가 없어서 브라우저 기본 오류 화면이 떴다."""
+        limit_mb = app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024)
+        if _wants_json():
+            return jsonify(ok=False, error=f"파일이 너무 큽니다 (최대 {limit_mb}MB)."), 413
+        return render_template("errors/413.html", limit_mb=limit_mb), 413
 
     @app.errorhandler(500)
     def server_error(_e):
+        # 500 은 대개 DB 작업 도중에 터진다. 세션을 되돌려두지 않으면 같은 워커가 처리하는
+        # 다음 요청까지 PendingRollbackError 로 연달아 깨진다.
+        db.session.rollback()
+        if _wants_json():
+            return jsonify(ok=False, error="서버 오류가 발생했습니다."), 500
         return render_template("errors/500.html"), 500
 
     # --- 템플릿 전역 값 ---

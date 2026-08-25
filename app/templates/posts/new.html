@@ -18,6 +18,11 @@
   <form method="post" enctype="multipart/form-data" x-data="{ selected: {{ preselected_ids|list|tojson }}, quickNames: [] }">
     <input type="hidden" name="community_slug" value="{{ community.slug if community else '' }}">
 
+    <!-- 체크박스(file_ids)는 브라우저가 항상 DOM 순서로 제출해서, 아래 뱃지에 보이는 "고른 순서"와
+         실제 캐러셀 순서가 어긋난다. 그래서 고른 순서 그대로인 selected 배열을 따로 보낸다.
+         file_ids 체크박스는 스크립트가 안 도는 경우의 대비책으로 그대로 둔다. -->
+    <input type="hidden" name="file_ids_ordered" :value="selected.join(',')">
+
     <!-- 빠른 업로드: 드라이브에 아직 없는 파일을 바로 골라서 이 게시물에 붙인다. 올린 파일은
          게시 후 드라이브 최상위에도 그대로 남아서, 드라이브에서도 똑같이 관리할 수 있다. -->
     <div class="mb-5">
