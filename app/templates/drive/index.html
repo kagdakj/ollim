@@ -2,8 +2,13 @@
 {% import "_icons.html" as icons %}
 {% block title %}내 드라이브 · Ollim{% endblock %}
 
+{% block extra_head %}
+  <script defer src="{{ url_for('static', filename='js/drive-upload.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/drive-lightbox.js') }}"></script>
+{% endblock %}
+
 {% block content %}
-<div x-data="{ showNewFolder: false, selectMode: false, longPressTimer: null }"
+<div x-data="{ showNewFolder: false, showOptions: false, selectMode: false, longPressTimer: null }"
      @dragover.prevent="$el.classList.add('drive-dropzone-active')"
      @dragleave="$el.classList.remove('drive-dropzone-active')"
      @drop.prevent="$el.classList.remove('drive-dropzone-active'); onDrop('{{ current_path }}', $event)">
@@ -27,13 +32,12 @@
       {{ icons.icon('folder', size=18) }} 새 폴더
     </button>
 
-    <form method="post" action="{{ url_for('drive.upload') }}" enctype="multipart/form-data" class="inline-flex">
-      <input type="hidden" name="path" value="{{ current_path }}">
-      <label class="btn-primary px-3.5 py-2 text-sm cursor-pointer">
-        {{ icons.icon('upload', size=18) }} 파일 업로드
-        <input type="file" name="files" multiple class="hidden" onchange="this.form.submit()">
-      </label>
-    </form>
+    <!-- 업로드는 폼 제출이 아니라 자바스크립트가 파일을 한 장씩 따로 올린다.
+         (예전엔 고른 파일 전부가 요청 하나에 담겨서 몇십 장만 골라도 용량 상한에 걸렸다) -->
+    <label class="btn-primary px-3.5 py-2 text-sm cursor-pointer">
+      {{ icons.icon('upload', size=18) }} 파일 업로드
+      <input type="file" multiple class="hidden" id="drive-file-input">
+    </label>
 
     <!-- 체크해둔 항목이 있으면 그대로 들고 넘어가도록, 아래 select-form을 formaction/formmethod로 제출한다.
          (아무것도 안 체크했으면 그냥 빈 화면으로 이동 — 기존과 동일한 동작) -->
@@ -45,6 +49,17 @@
     <button type="submit" form="select-form" formmethod="get" formaction="{{ url_for('drive.shares') }}"
             class="btn-secondary px-3.5 py-2 text-sm">
       {{ icons.icon('link', size=18) }} 공유 링크
+    </button>
+
+    <!-- 아무것도 안 고른 상태로 누르면 지금 보고 있는 폴더 전체를 받는다. -->
+    <button type="submit" form="select-form" formmethod="post" formaction="{{ url_for('drive.download_zip') }}"
+            class="btn-secondary px-3.5 py-2 text-sm">
+      {{ icons.icon('download', size=18) }} ZIP 받기
+    </button>
+
+    <button type="button" @click="showOptions = !showOptions" class="btn-secondary px-3.5 py-2 text-sm"
+            title="업로드 설정">
+      {{ icons.icon('settings', size=18) }}
     </button>
 
     <button type="button" @click="selectMode = !selectMode"
@@ -63,7 +78,25 @@
     {% endif %}
   </div>
 
-  <p class="hidden text-xs text-neutral-400 mb-4 md:block">파일을 이 화면으로 끌어오면 업로드돼요. 파일이나 폴더를 다른 폴더로 끌어다 놓으면 이동해요.</p>
+  <div x-show="showOptions" x-cloak class="mb-4 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3">
+    <p class="mb-2 text-xs font-medium text-neutral-500">업로드 설정</p>
+    <label class="flex items-start gap-2.5 text-sm mb-2">
+      <input type="checkbox" id="opt-strip-metadata" checked class="mt-0.5 h-4 w-4 rounded border-neutral-300">
+      <span>
+        사진의 위치정보 지우기
+        <span class="block text-xs text-neutral-400">폰 사진에는 찍은 장소가 좌표로 들어있어요. 공유하기 전에 지웁니다.</span>
+      </span>
+    </label>
+    <label class="flex items-start gap-2.5 text-sm">
+      <input type="checkbox" id="opt-skip-duplicates" checked class="mt-0.5 h-4 w-4 rounded border-neutral-300">
+      <span>
+        같은 사진은 건너뛰기
+        <span class="block text-xs text-neutral-400">같은 폴더에 내용이 완전히 같은 파일이 있으면 올리지 않아요.</span>
+      </span>
+    </label>
+  </div>
+
+  <p class="hidden text-xs text-neutral-400 mb-4 md:block">파일을 이 화면으로 끌어오면 업로드돼요. 캡처한 이미지는 Ctrl+V 로 바로 올릴 수 있어요. 파일이나 폴더를 다른 폴더로 끌어다 놓으면 이동해요.</p>
   <p class="text-xs text-neutral-400 mb-4 md:hidden">항목을 길게 누르면 여러 개를 선택해서 옮기거나 게시물로 올릴 수 있어요.</p>
 
   <div x-show="showNewFolder" x-cloak class="mb-5">
@@ -81,12 +114,15 @@
     </div>
   {% endif %}
 
-  <!-- 선택(체크박스) 폼: 폴더든 파일이든 체크한 걸 그대로 게시물로 올리거나 다른 폴더로 옮긴다. -->
+  <!-- 선택(체크박스) 폼: 폴더든 파일이든 체크한 걸 그대로 게시물로 올리거나, 옮기거나, ZIP 으로 받는다.
+       주의: 이 폼 안에는 다른 <form> 을 절대 넣으면 안 된다. HTML 파서가 중첩된 여는 태그를
+       무시하고 닫는 태그로 바깥 폼을 끝내버려서, 그 아래의 체크박스와 버튼이 전부 폼과 분리된다.
+       (그래서 파일 삭제는 폼 대신 fetch 로 처리한다) -->
   <form id="select-form" method="get" action="{{ url_for('posts.new') }}"
         x-data="{ count: 0, showMove: false, refresh() { this.count = this.$root.querySelectorAll('input[name=paths]:checked').length } }"
         @change="refresh()">
-    <!-- 아무것도 체크 안 했을 때, "공유 링크"가 지금 보고 있는 폴더를 대상으로 삼기 위한 기본값.
-         체크된 paths가 있으면 그게 우선한다 (드라이브 shares() 라우트에서 우선순위 처리). -->
+    <!-- 아무것도 체크 안 했을 때, "공유 링크"와 "ZIP 받기"가 지금 보고 있는 폴더를 대상으로 삼기 위한 기본값.
+         체크된 paths가 있으면 그게 우선한다 (드라이브 shares() / download_zip() 라우트에서 우선순위 처리). -->
     <input type="hidden" name="path" value="{{ current_path }}">
 
     <!-- Folders -->
@@ -121,6 +157,7 @@
       <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
         {% for file in files %}
           {% set file_path = (current_path + '/' + file.original_name) if current_path else file.original_name %}
+          {% set file_url = url_for('drive.index', rel_path=file_path) %}
           <div class="group border border-neutral-200 rounded-lg overflow-hidden bg-white"
                draggable="true"
                @dragstart="$event.dataTransfer.setData('text/plain', '{{ file_path }}')"
@@ -130,26 +167,38 @@
             <div class="relative">
               <input type="checkbox" name="paths" value="{{ file_path }}"
                      class="absolute top-1.5 left-1.5 z-10 w-4 h-4 rounded border-neutral-300 bg-white/90">
-              <a href="{{ url_for('drive.index', rel_path=file_path) }}" target="_blank"
-                 @click="if (selectMode) { $event.preventDefault(); const cb = $el.parentElement.querySelector('input[name=paths]'); cb.checked = !cb.checked; refresh(); }"
-                 class="block aspect-square bg-neutral-100 flex items-center justify-center overflow-hidden">
-                {% if file.is_image %}
-                  <img src="{{ url_for('drive.index', rel_path=file_path) }}" class="w-full h-full object-cover" alt="{{ file.original_name }}" draggable="false">
-                {% elif file.is_video %}
-                  <video src="{{ url_for('drive.index', rel_path=file_path) }}" class="w-full h-full object-cover"></video>
-                {% else %}
+              {% if file.is_image or file.is_video %}
+                <a href="{{ file_url }}"
+                   data-lightbox="{{ file_url }}"
+                   data-lightbox-name="{{ file.original_name }}"
+                   data-lightbox-download="{{ url_for('drive.index', rel_path=file_path, download=1) }}"
+                   data-lightbox-type="{{ 'video' if file.is_video else 'image' }}"
+                   @click.prevent="if (selectMode) { const cb = $el.parentElement.querySelector('input[name=paths]'); cb.checked = !cb.checked; refresh(); } else { OllimLightbox.openFrom($el) }"
+                   class="block aspect-square bg-neutral-100 flex items-center justify-center overflow-hidden cursor-zoom-in">
+                  {% if file.is_image %}
+                    <!-- 원본이 아니라 축소본을 쓴다. 원본을 그대로 깔면 사진 몇십 장에 수백 MB 가 오간다. -->
+                    <img src="{{ url_for('drive.thumb', file_id=file.id) }}" loading="lazy"
+                         class="w-full h-full object-cover" alt="{{ file.original_name }}" draggable="false">
+                  {% else %}
+                    <video src="{{ file_url }}" preload="metadata" class="w-full h-full object-cover"></video>
+                  {% endif %}
+                </a>
+              {% else %}
+                <a href="{{ file_url }}" target="_blank"
+                   @click="if (selectMode) { $event.preventDefault(); const cb = $el.parentElement.querySelector('input[name=paths]'); cb.checked = !cb.checked; refresh(); }"
+                   class="block aspect-square bg-neutral-100 flex items-center justify-center overflow-hidden">
                   <span class="text-neutral-400">{{ icons.icon('description', size=28) }}</span>
-                {% endif %}
-              </a>
+                </a>
+              {% endif %}
             </div>
             <div class="px-2.5 py-2">
               <p class="text-xs font-medium truncate" title="{{ file.original_name }}">{{ file.original_name }}</p>
               <p class="text-[11px] text-neutral-400">{{ file.human_size }}</p>
               <div class="flex items-center gap-2 mt-1.5 text-[11px]">
                 <a href="{{ url_for('drive.index', rel_path=file_path, download=1) }}" class="text-neutral-500 hover:text-neutral-900">다운로드</a>
-                <form method="post" action="{{ url_for('drive.delete_file', file_id=file.id) }}" onsubmit="return confirm('삭제할까요?');">
-                  <button type="submit" class="text-neutral-500 hover:text-red-600">삭제</button>
-                </form>
+                <button type="button" class="text-neutral-500 hover:text-red-600"
+                        data-delete-url="{{ url_for('drive.delete_file', file_id=file.id) }}"
+                        data-file-name="{{ file.original_name }}">삭제</button>
               </div>
             </div>
           </div>
@@ -159,7 +208,7 @@
 
     <!-- 선택 항목이 있을 때만 뜨는 하단 액션바 -->
     <div x-show="count > 0" x-cloak
-         class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 bg-neutral-900 text-white rounded-xl shadow-lg px-4 py-2.5">
+         class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-2.5 bg-neutral-900 text-white rounded-xl shadow-lg px-4 py-2.5 flex-wrap justify-center max-w-[calc(100vw-2rem)]">
       <span class="text-sm" x-text="count + '개 선택됨'"></span>
       <button type="submit" formmethod="get" formaction="{{ url_for('posts.new') }}"
               class="px-3 py-1.5 text-sm font-medium rounded-lg bg-white text-neutral-900 hover:bg-neutral-100">
@@ -168,6 +217,10 @@
       <button type="button" @click="showMove = true"
               class="px-3 py-1.5 text-sm font-medium rounded-lg border border-white/30 hover:bg-white/10">
         이동
+      </button>
+      <button type="submit" formmethod="post" formaction="{{ url_for('drive.download_zip') }}"
+              class="px-3 py-1.5 text-sm font-medium rounded-lg border border-white/30 hover:bg-white/10">
+        ZIP 다운로드
       </button>
       <button type="submit" formmethod="get" formaction="{{ url_for('drive.shares') }}"
               :disabled="count !== 1"
@@ -206,38 +259,13 @@
     const dt = event.dataTransfer;
     if (!dt) return;
     if (dt.files && dt.files.length > 0) {
-      driveUploadFiles(dt.files, destPath);
+      window.OllimUpload.add(dt.files, destPath);
       return;
     }
     const source = dt.getData("text/plain");
     if (source && source !== destPath) {
       driveMove(destPath, [source]);
     }
-  }
-
-  function driveUploadFiles(fileList, destPath) {
-    const form = document.createElement("form");
-    form.method = "post";
-    form.action = "{{ url_for('drive.upload') }}";
-    form.enctype = "multipart/form-data";
-
-    const pathInput = document.createElement("input");
-    pathInput.type = "hidden";
-    pathInput.name = "path";
-    pathInput.value = destPath;
-    form.appendChild(pathInput);
-
-    const fileInput = document.createElement("input");
-    fileInput.type = "file";
-    fileInput.name = "files";
-    fileInput.multiple = true;
-    const transfer = new DataTransfer();
-    for (const f of fileList) transfer.items.add(f);
-    fileInput.files = transfer.files;
-    form.appendChild(fileInput);
-
-    document.body.appendChild(form);
-    form.submit();
   }
 
   function driveMove(destPath, paths) {
@@ -259,8 +287,68 @@
       form.appendChild(el);
     });
 
+    // form.submit() 은 submit 이벤트를 발생시키지 않아서 base.html 의 자동 주입이 안 걸린다.
+    Ollim.attachCsrf(form);
     document.body.appendChild(form);
     form.submit();
   }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const stripBox = document.getElementById("opt-strip-metadata");
+    const dupBox = document.getElementById("opt-skip-duplicates");
+
+    // 업로드 설정은 매번 다시 켜기 번거로우니 이 브라우저에 기억해둔다.
+    const remembered = (key, fallback) => {
+      const saved = localStorage.getItem(key);
+      return saved === null ? fallback : saved === "1";
+    };
+    stripBox.checked = remembered("ollim.stripMetadata", true);
+    dupBox.checked = remembered("ollim.skipDuplicates", true);
+
+    window.OllimUpload.configure({
+      url: "{{ url_for('drive.upload') }}",
+      path: "{{ current_path }}",
+      stripMetadata: stripBox.checked,
+      skipDuplicates: dupBox.checked,
+    });
+
+    stripBox.addEventListener("change", () => {
+      localStorage.setItem("ollim.stripMetadata", stripBox.checked ? "1" : "0");
+      window.OllimUpload.setOption("stripMetadata", stripBox.checked);
+    });
+    dupBox.addEventListener("change", () => {
+      localStorage.setItem("ollim.skipDuplicates", dupBox.checked ? "1" : "0");
+      window.OllimUpload.setOption("skipDuplicates", dupBox.checked);
+    });
+
+    const picker = document.getElementById("drive-file-input");
+    picker.addEventListener("change", () => {
+      window.OllimUpload.add(picker.files);
+      // 같은 파일을 연달아 다시 고를 수 있도록 비워둔다.
+      picker.value = "";
+    });
+
+    // 파일 삭제는 fetch 로 한다. 목록 전체가 선택 폼(select-form) 안에 있어서
+    // 여기에 <form> 을 하나 더 두면 그 폼이 바깥 폼을 끊어버린다.
+    document.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-delete-url]");
+      if (!button) return;
+      const name = button.getAttribute("data-file-name");
+      if (!confirm(`'${name}' 을(를) 삭제할까요?`)) return;
+
+      button.disabled = true;
+      fetch(button.getAttribute("data-delete-url"), { method: "POST", headers: csrfHeaders() })
+        .then((r) => r.json())
+        .then((data) => {
+          if (!data.ok) throw new Error();
+          const card = button.closest(".group");
+          if (card) card.remove();
+        })
+        .catch(() => {
+          button.disabled = false;
+          alert("삭제하지 못했어요.");
+        });
+    });
+  });
 </script>
 {% endblock %}

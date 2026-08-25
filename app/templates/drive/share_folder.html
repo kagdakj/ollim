@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ link.folder_path or '공유 폴더' }} · Ollim 공유</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // 이 화면은 base.html 을 상속하지 않는다. 업로더가 CSRF 토큰을 여기서 찾는다.
+    window.Ollim = { csrfToken: "{{ csrf_token() }}" };
+  </script>
+  <script defer src="{{ url_for('static', filename='js/drive-upload.js') }}"></script>
 </head>
 <body class="h-full bg-neutral-50 text-neutral-900 antialiased">
   {% import "_icons.html" as icons %}
@@ -22,13 +27,20 @@
       </p>
     </div>
 
-    {% if link.permission == 'editor' %}
-      <form method="post" action="{{ url_for('share.upload_shared', token=link.token) }}" enctype="multipart/form-data" class="mb-6">
-        <label class="flex items-center justify-center gap-2 w-full rounded-xl border-2 border-dashed border-neutral-300 py-6 text-sm text-neutral-500 cursor-pointer hover:border-neutral-400 transition">
-          {{ icons.icon('upload', size=20) }} 여기를 눌러 파일 올리기
-          <input type="file" name="files" multiple class="hidden" onchange="this.form.submit()">
-        </label>
+    {% if files or subfolders %}
+      <form method="post" action="{{ url_for('share.download_shared_zip', token=link.token) }}" class="mb-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="w-full rounded-xl border border-neutral-200 bg-white py-2.5 text-sm font-medium text-neutral-700 transition hover:bg-neutral-50">
+          {{ icons.icon('download', size=18) }} 폴더 전체를 ZIP 으로 받기
+        </button>
       </form>
+    {% endif %}
+
+    {% if link.permission == 'editor' %}
+      <label class="mb-6 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-neutral-300 py-6 text-sm text-neutral-500 transition hover:border-neutral-400">
+        {{ icons.icon('upload', size=20) }} 여기를 눌러 파일 올리기
+        <input type="file" multiple class="hidden" id="share-file-input">
+      </label>
     {% endif %}
 
     {% if not subfolders and not files %}
@@ -51,6 +63,7 @@
             {% if link.permission == 'editor' %}
               <form method="post" action="{{ url_for('share.delete_shared_file', token=link.token, file_id=file.id) }}"
                     onsubmit="return confirm('이 파일을 삭제할까요?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="text-red-400 hover:text-red-600">{{ icons.icon('delete', size=18) }}</button>
               </form>
             {% endif %}
@@ -61,5 +74,20 @@
 
     <p class="text-center text-xs text-neutral-400 mt-6">Ollim 을 통해 공유된 폴더입니다.</p>
   </div>
+
+  {% if link.permission == 'editor' %}
+    <script>
+      document.addEventListener("DOMContentLoaded", () => {
+        // 여기서도 파일을 한 장씩 따로 올린다. 예전처럼 한 요청에 몰아 담으면
+        // 여러 장 고른 것만으로 용량 상한에 걸려 413 이 났다.
+        window.OllimUpload.configure({ url: "{{ url_for('share.upload_shared', token=link.token) }}", path: "" });
+        const picker = document.getElementById("share-file-input");
+        picker.addEventListener("change", () => {
+          window.OllimUpload.add(picker.files);
+          picker.value = "";
+        });
+      });
+    </script>
+  {% endif %}
 </body>
 </html>
