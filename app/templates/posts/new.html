@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
+{% import "_media.html" as media with context %}
 {% block title %}새 게시물 · Ollim{% endblock %}
 
 {% block content %}
@@ -17,6 +18,11 @@
 
   <form method="post" enctype="multipart/form-data" x-data="{ selected: {{ preselected_ids|list|tojson }}, quickNames: [] }">
     <input type="hidden" name="community_slug" value="{{ community.slug if community else '' }}">
+
+    <!-- 체크박스(file_ids)는 브라우저가 항상 DOM 순서로 제출해서, 아래 뱃지에 보이는 "고른 순서"와
+         실제 캐러셀 순서가 어긋난다. 그래서 고른 순서 그대로인 selected 배열을 따로 보낸다.
+         file_ids 체크박스는 스크립트가 안 도는 경우의 대비책으로 그대로 둔다. -->
+    <input type="hidden" name="file_ids_ordered" :value="selected.join(',')">
 
     <!-- 빠른 업로드: 드라이브에 아직 없는 파일을 바로 골라서 이 게시물에 붙인다. 올린 파일은
          게시 후 드라이브 최상위에도 그대로 남아서, 드라이브에서도 똑같이 관리할 수 있다. -->
@@ -48,9 +54,11 @@
                    {{ 'checked' if file.id in preselected_ids else '' }}
                    @change="selected.includes({{ file.id }}) ? selected = selected.filter(i => i !== {{ file.id }}) : selected.push({{ file.id }})">
             {% if file.is_image %}
-              <img src="{{ url_for('drive.view_file', file_id=file.id) }}" class="w-full h-full object-cover" alt="{{ file.original_name }}">
+              {# 원본이 아니라 축소본. 여기엔 최대 200개가 깔려서 원본을 쓰면 모바일에서 화면이 안 열린다. #}
+              <img src="{{ url_for('drive.thumb', file_id=file.id) }}" loading="lazy"
+                   class="w-full h-full object-cover" alt="{{ file.original_name }}">
             {% elif file.is_video %}
-              <video src="{{ url_for('drive.view_file', file_id=file.id) }}" class="w-full h-full object-cover"></video>
+              {{ media.drive_video_thumb(file, url_for('drive.view_file', file_id=file.id), 'w-full h-full object-cover', 20) }}
             {% else %}
               <div class="w-full h-full flex items-center justify-center text-neutral-400">{{ icons.icon('description', size=24) }}</div>
             {% endif %}

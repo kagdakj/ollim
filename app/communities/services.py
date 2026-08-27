@@ -1,6 +1,8 @@
 """커뮤니티 관련 전역 헬퍼. 지금은 "가입하면 무조건 들어가는 공식 커뮤니티" 하나뿐."""
 
-from app.communities.models import Community, CommunityMember
+import json
+
+from app.communities.models import Community, CommunityMember, CommunityRole
 from app.extensions import db
 
 DEFAULT_COMMUNITY_SLUG = "ollim"
@@ -26,11 +28,29 @@ def get_or_create_default_community(fallback_owner):
         )
         db.session.add(community)
         db.session.flush()
+
+    if not community.roles:
+        # 등급이 하나도 없으면 join 할 때 "Member" 등급을 못 찾아 모든 멤버가 role_id=None 으로
+        # 들어가고, member_has_permission 이 그걸 "권한 없음"으로 취급해 버린다.
+        # 마이그레이션 없이도 고쳐지도록, 이미 만들어진 커뮤니티에도 여기서 채워 넣는다.
+        from app.communities.routes import DEFAULT_ROLES  # routes <-> services 순환 import 방지
+
+        for role_name, perms, color, position in DEFAULT_ROLES:
+            db.session.add(
+                CommunityRole(
+                    community_id=community.id,
+                    name=role_name,
+                    permissions=json.dumps(perms),
+                    color=color,
+                    position=position,
+                )
+            )
+        db.session.flush()
     return community
 
 
 def join_default_community(user):
-    """user 를 "올림" 공식 커뮤니티에 자동으로 넣는다 (이미 속해 있으면 아무 것도 안 함).
+    """user 를 "올림" 공식 커뮤니티에 Member 등급으로 넣는다 (이미 멤버면 등급만 확인한다).
 
     user 가 사이트 최고 관리자(kagdakj)라면, 그 커뮤니티의 소유자로도 승격시킨다.
     """
@@ -39,8 +59,18 @@ def join_default_community(user):
     if getattr(user, "is_site_admin", False) and community.owner_id != user.id:
         community.owner_id = user.id
 
+    member_role = CommunityRole.query.filter_by(community_id=community.id, name="Member").first()
     already_member = CommunityMember.query.filter_by(community_id=community.id, user_id=user.id).first()
     if not already_member:
-        db.session.add(CommunityMember(community_id=community.id, user_id=user.id))
+        db.session.add(
+            CommunityMember(
+                community_id=community.id,
+                user_id=user.id,
+                role_id=member_role.id if member_role else None,
+            )
+        )
+    elif already_member.role_id is None and member_role:
+        # 등급 없이 들어와 있던 기존 멤버는 권한도 등급 칩도 없다. 로그인할 때 되살린다.
+        already_member.role_id = member_role.id
 
     return community

@@ -11,13 +11,15 @@
   {% else %}
     <div class="divide-y divide-neutral-100">
       {% for n in notifications %}
-        <div class="flex items-center gap-3 py-3 {{ '' if n.is_read else 'bg-neutral-50' }}">
+        {# 이 화면을 여는 순간 전부 읽음 처리되므로 n.is_read 로는 구분이 안 된다.
+           라우트가 "읽음 처리 직전에 안 읽은 상태였던" id 집합을 따로 넘겨준다. #}
+        <div class="flex items-center gap-3 rounded-xl px-2 py-3 {{ 'notification-unread' if n.id in unread_ids else '' }}">
           {% if n.actor %}
             {{ avatar_macro.render(n.actor, 'avatar w-9 h-9 text-xs shrink-0') }}
           {% else %}
             <span class="avatar w-9 h-9 text-xs shrink-0">{{ icons.icon('trophy', size=16) }}</span>
           {% endif %}
-          <div class="min-w-0 flex-1 text-sm text-neutral-700">
+          <div class="user-text min-w-0 flex-1 text-sm text-neutral-700">
             {% if n.type == 'follow' %}
               <a href="{{ url_for('users.profile', username=n.actor.username) }}" class="font-semibold text-neutral-900">{{ n.actor.display }}</a>
               님이 나를 팔로우하기 시작했어요.

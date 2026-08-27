@@ -5,6 +5,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <title>{% block title %}Ollim{% endblock %}</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,9 +14,14 @@
   <script src="https://unpkg.com/htmx.org@1.9.12"></script>
   <script defer src="https://unpkg.com/alpinejs@3.14.1/dist/cdn.min.js"></script>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <!-- 배너 편집기(프로필/커뮤니티 공용): 저장 전 미리보기 -->
+  <script defer src="{{ url_for('static', filename='js/banner-editor.js') }}"></script>
+  <!-- 영상 첨부의 미리보기 한 장을 만들어 붙이는 스크립트 (서버에 ffmpeg 없이 처리) -->
+  <script defer src="{{ url_for('static', filename='js/video-poster.js') }}"></script>
   {% block extra_head %}{% endblock %}
 </head>
-<body class="h-full text-neutral-900 antialiased">
+<!-- 모바일 전체 메뉴(서랍) 상태는 하단 탭바에서도 열어야 해서 body 에 둔다. -->
+<body class="h-full text-neutral-900 antialiased" x-data="{ mobileMenu: false }">
   <div class="flex min-h-full">
     <aside class="app-sidebar hidden md:flex md:flex-col md:w-60 md:shrink-0 sticky top-0 h-screen px-4 py-6">
       <a href="{{ url_for('main.home') }}" class="px-2 mb-8">
@@ -41,7 +47,7 @@
           {% set is_active = request.endpoint == endpoint %}
           <a href="{{ url_for(endpoint) }}" class="nav-item {{ 'active' if is_active else '' }}">
             {{ icons.icon(icon_name, size=20) }}
-            <span>{{ label }}</span>
+            <span class="truncate">{{ label }}</span>
           </a>
         {% endfor %}
 
@@ -49,14 +55,14 @@
         <a href="{{ url_for('chat.index') }}" class="nav-item {{ 'active' if request.endpoint and request.endpoint.startswith('chat.') else '' }}">
           {{ icons.icon('chat_bubble', size=20) }}
           <span class="flex-1">메시지</span>
-          {% if unread_msg %}<span class="text-xs font-semibold text-white bg-red-500 rounded-full px-1.5 py-0.5 leading-none">{{ unread_msg }}</span>{% endif %}
+          <span class="nav-badge" data-badge="messages" {{ '' if unread_msg else 'hidden' }}>{{ unread_msg if unread_msg < 100 else "99+" }}</span>
         </a>
 
         {% set unread = unread_notification_count() %}
         <a href="{{ url_for('social.notifications') }}" class="nav-item {{ 'active' if request.endpoint == 'social.notifications' else '' }}">
           {{ icons.icon('notifications', size=20) }}
           <span class="flex-1">알림</span>
-          {% if unread %}<span class="text-xs font-semibold text-white bg-red-500 rounded-full px-1.5 py-0.5 leading-none">{{ unread }}</span>{% endif %}
+          <span class="nav-badge" data-badge="notifications" {{ '' if unread else 'hidden' }}>{{ unread if unread < 100 else "99+" }}</span>
         </a>
 
         <a href="{{ url_for('communities.create') }}" class="nav-item mt-1">
@@ -77,54 +83,89 @@
         <a href="{{ url_for('auth.settings') }}" class="nav-item text-sm">
           {{ icons.icon('settings', size=20) }}<span>계정 설정</span>
         </a>
-        <a href="{{ url_for('auth.logout') }}" class="px-3 py-2 text-sm text-neutral-500 transition hover:text-neutral-800">로그아웃</a>
+        <!-- 로그아웃은 상태를 바꾸므로 POST 여야 한다. GET 이면 다른 사이트가 <img src>로 걸어두는 것만으로 로그아웃시킬 수 있다. -->
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <button type="submit" class="w-full px-3 py-2 text-left text-sm text-neutral-500 transition hover:text-neutral-800">로그아웃</button>
+        </form>
       </div>
     </aside>
 
-    <div class="flex-1 min-w-0 pb-20 md:pb-0" x-data="{ mobileMenu: false }">
+    <div class="flex-1 min-w-0 pb-20 md:pb-0">
+      {# 모바일 상단: 로고 + 메시지/알림만.
+         예전에는 여기 햄버거(≡)가 하나 있고 화면 맨 아래에 탭바가 또 있어서 메뉴가 두 벌이었다.
+         이제 "전체 메뉴"는 하단 탭바의 [메뉴] 한 곳에서만 열린다. #}
+      {% set unread_msg = chat_unread_count() %}
+      {% set unread = unread_notification_count() %}
       <header class="md:hidden sticky top-0 z-20 flex items-center justify-between border-b border-neutral-200 bg-white/95 px-4 py-3 backdrop-blur">
         <a href="{{ url_for('main.home') }}" class="text-lg font-semibold tracking-tight text-neutral-900">Ollim</a>
-        <div class="flex items-center gap-3">
-          <button type="button" @click="mobileMenu = true" class="-m-2 rounded-lg p-2 text-neutral-600" aria-label="메뉴 열기">
-            {{ icons.icon('menu', size=23) }}
-          </button>
-          <a href="{{ url_for('social.notifications') }}" class="relative text-neutral-500">
-            {{ icons.icon('notifications', size=22) }}
-            {% set unread = unread_notification_count() %}
-            {% if unread %}<span class="absolute -top-1 -right-1 h-2 w-2 rounded-full bg-red-500"></span>{% endif %}
+        <div class="flex items-center gap-1">
+          <a href="{{ url_for('chat.index') }}" class="relative p-2 text-neutral-500" aria-label="메시지">
+            {{ icons.icon('chat_bubble', size=22) }}
+            <span class="badge-dot" data-badge-dot="messages" {{ '' if unread_msg else 'hidden' }}></span>
           </a>
-          <a href="{{ url_for('users.profile', username=current_user.username) }}">
+          <a href="{{ url_for('social.notifications') }}" class="relative p-2 text-neutral-500" aria-label="알림">
+            {{ icons.icon('notifications', size=22) }}
+            <span class="badge-dot" data-badge-dot="notifications" {{ '' if unread else 'hidden' }}></span>
+          </a>
+          <a href="{{ url_for('users.profile', username=current_user.username) }}" class="ml-1">
             {{ avatar_macro.render(current_user, 'avatar h-8 w-8 text-xs') }}
           </a>
         </div>
       </header>
 
+      {# 전체 메뉴(서랍). 하단 탭바에 자리가 없는 것들이 여기 전부 들어 있다 —
+         "맨 아래에서 커뮤니티를 못 찾겠다"가 되지 않도록, 탭바에 있는 항목도 같이 넣어 둔다. #}
       <div x-cloak x-show="mobileMenu" x-transition.opacity class="fixed inset-0 z-50 md:hidden" @keydown.escape.window="mobileMenu = false">
         <div class="absolute inset-0 bg-black/35" @click="mobileMenu = false"></div>
-        <aside x-transition:enter="transition ease-out duration-200" x-transition:enter-start="-translate-x-full" x-transition:enter-end="translate-x-0"
-               x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="-translate-x-full"
-               class="relative flex h-full w-[min(20rem,86vw)] flex-col bg-white p-5 shadow-xl">
-          <div class="mb-6 flex items-center justify-between">
-            <span class="text-lg font-semibold">메뉴</span>
-            <button type="button" @click="mobileMenu = false" class="rounded-lg p-2 text-neutral-500" aria-label="메뉴 닫기">{{ icons.icon('close', size=22) }}</button>
+        <aside x-transition:enter="transition ease-out duration-200" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0"
+               x-transition:leave="transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full"
+               class="absolute inset-y-0 right-0 flex h-full w-[min(20rem,86vw)] flex-col overflow-y-auto bg-white p-5 shadow-xl"
+               style="padding-bottom: max(1.25rem, env(safe-area-inset-bottom));">
+          <div class="mb-4 flex items-center justify-between">
+            <span class="text-lg font-semibold">전체 메뉴</span>
+            <button type="button" @click="mobileMenu = false" class="-m-2 rounded-lg p-2 text-neutral-500" aria-label="메뉴 닫기">{{ icons.icon('close', size=22) }}</button>
           </div>
+
           <a href="{{ url_for('users.profile', username=current_user.username) }}" class="mb-4 flex items-center gap-3 rounded-2xl bg-neutral-50 p-3" @click="mobileMenu = false">
             {{ avatar_macro.render(current_user, 'avatar h-10 w-10 text-sm') }}
             <span class="min-w-0"><span class="block truncate font-semibold">{{ current_user.display }}</span><span class="text-xs text-neutral-500">Lv.{{ current_user.level }} · {{ current_user.points }} XP</span></span>
           </a>
-          <nav class="space-y-1">
+
+          <a href="{{ url_for('posts.new') }}" class="btn-primary mb-4 py-2.5 text-sm" @click="mobileMenu = false">
+            {{ icons.icon('add', size=18) }}<span>새 게시물</span>
+          </a>
+
+          <nav class="space-y-0.5">
             {% for endpoint, icon_name, label in [
-              ('drive.index', 'cloud', '내 드라이브'),
+              ('main.home', 'home', '홈'),
+              ('main.explore', 'search', '둘러보기'),
               ('communities.index', 'public', '커뮤니티'),
+              ('communities.create', 'add', '커뮤니티 만들기'),
+              ('drive.index', 'cloud', '내 드라이브'),
               ('social.index', 'group', '친구'),
-              ('achievements.index', 'trophy', '업적'),
-              ('social.notifications', 'notifications', '알림'),
-              ('auth.settings', 'settings', '계정 설정')
+              ('achievements.index', 'trophy', '업적')
             ] %}
-              <a href="{{ url_for(endpoint) }}" class="nav-item" @click="mobileMenu = false">{{ icons.icon(icon_name, size=20) }}<span>{{ label }}</span></a>
+              <a href="{{ url_for(endpoint) }}" class="nav-item {{ 'active' if request.endpoint == endpoint else '' }}" @click="mobileMenu = false">
+                {{ icons.icon(icon_name, size=20) }}<span>{{ label }}</span>
+              </a>
             {% endfor %}
+
+            <a href="{{ url_for('chat.index') }}" class="nav-item {{ 'active' if request.endpoint and request.endpoint.startswith('chat.') else '' }}" @click="mobileMenu = false">
+              {{ icons.icon('chat_bubble', size=20) }}<span class="flex-1">메시지</span>
+              <span class="nav-badge" data-badge="messages" {{ '' if unread_msg else 'hidden' }}>{{ unread_msg if unread_msg < 100 else "99+" }}</span>
+            </a>
+            <a href="{{ url_for('social.notifications') }}" class="nav-item {{ 'active' if request.endpoint == 'social.notifications' else '' }}" @click="mobileMenu = false">
+              {{ icons.icon('notifications', size=20) }}<span class="flex-1">알림</span>
+              <span class="nav-badge" data-badge="notifications" {{ '' if unread else 'hidden' }}>{{ unread if unread < 100 else "99+" }}</span>
+            </a>
+            <a href="{{ url_for('auth.settings') }}" class="nav-item {{ 'active' if request.endpoint == 'auth.settings' else '' }}" @click="mobileMenu = false">
+              {{ icons.icon('settings', size=20) }}<span>계정 설정</span>
+            </a>
           </nav>
-          <a href="{{ url_for('auth.logout') }}" class="mt-auto nav-item text-red-600" @click="mobileMenu = false">{{ icons.icon('logout', size=20) }}<span>로그아웃</span></a>
+
+          <form method="post" action="{{ url_for('auth.logout') }}" class="mt-auto pt-4">
+            <button type="submit" class="nav-item w-full text-red-600" @click="mobileMenu = false">{{ icons.icon('logout', size=20) }}<span>로그아웃</span></button>
+          </form>
         </aside>
       </div>
 
@@ -170,9 +211,9 @@
                 <template x-if="!c.author_profile_video_url && !c.author_avatar_url">
                   <div class="avatar h-7 w-7 text-xs shrink-0" x-text="c.author_initial"></div>
                 </template>
-                <div class="min-w-0">
-                  <span class="text-sm font-semibold" x-text="c.author_display"></span>
-                  <span class="ml-1 text-sm text-neutral-700" x-text="c.content"></span>
+                <div class="min-w-0 flex-1">
+                  <span class="user-text text-sm font-semibold" x-text="c.author_display"></span>
+                  <span class="user-text ml-1 text-sm text-neutral-700" x-text="c.content"></span>
                   <div class="text-[11px] text-neutral-400" x-text="c.created_at"></div>
                 </div>
               </div>
@@ -229,24 +270,65 @@
     </template>
   </div>
 
-  <nav class="md:hidden fixed inset-x-0 bottom-0 z-30 flex items-center justify-between border-t border-neutral-200 bg-white/95 px-1 py-1.5 backdrop-blur"
+  {# 하단 탭바 = 이 사이트의 유일한 모바일 내비게이션.
+     자주 가는 곳 4개를 놓고, 나머지 전부는 [메뉴]가 여는 서랍에 있다.
+     (예전에는 여기와 상단 햄버거가 서로 다른 목록을 들고 있어서, 커뮤니티가 어느 쪽에도
+      눈에 띄지 않았다 — 그래서 커뮤니티를 탭바로 끌어올렸다.) #}
+  <nav class="md:hidden fixed inset-x-0 bottom-0 z-30 flex items-stretch border-t border-neutral-200 bg-white/95 px-1 py-1.5 backdrop-blur"
        style="padding-bottom: max(0.5rem, env(safe-area-inset-bottom));">
-    {% set mobile_items = [
-      ('main.home', 'home'),
-      ('main.explore', 'search'),
-    ] %}
-    {% for endpoint, icon_name in mobile_items %}
-      <a href="{{ url_for(endpoint) }}" class="mobile-tab {{ 'active' if request.endpoint == endpoint else '' }}">{{ icons.icon(icon_name, size=22) }}<span>{{ '홈' if endpoint == 'main.home' else '탐색' }}</span></a>
-    {% endfor %}
+    <a href="{{ url_for('main.home') }}" class="mobile-tab {{ 'active' if request.endpoint == 'main.home' else '' }}">
+      {{ icons.icon('home', size=22) }}<span>홈</span>
+    </a>
+    <a href="{{ url_for('main.explore') }}" class="mobile-tab {{ 'active' if request.endpoint == 'main.explore' else '' }}">
+      {{ icons.icon('search', size=22) }}<span>둘러보기</span>
+    </a>
     <a href="{{ url_for('posts.new') }}" class="mobile-tab mobile-create">
       <span class="flex h-9 w-9 items-center justify-center rounded-full bg-neutral-900 text-white">{{ icons.icon('add', size=20) }}</span><span>작성</span>
     </a>
-    <a href="{{ url_for('chat.index') }}" class="mobile-tab {{ 'active' if request.endpoint and request.endpoint.startswith('chat.') else '' }}">{{ icons.icon('chat_bubble', size=22) }}<span>메시지</span></a>
-    <a href="{{ url_for('users.profile', username=current_user.username) }}" class="mobile-tab {{ 'active' if request.endpoint == 'users.profile' else '' }}">{{ icons.icon('person', size=22) }}<span>프로필</span></a>
+    <a href="{{ url_for('communities.index') }}" class="mobile-tab {{ 'active' if request.endpoint and request.endpoint.startswith('communities.') else '' }}">
+      {{ icons.icon('public', size=22) }}<span>커뮤니티</span>
+    </a>
+    <button type="button" @click="mobileMenu = true" :class="mobileMenu ? 'active' : ''" class="mobile-tab" aria-label="전체 메뉴 열기">
+      {{ icons.icon('menu', size=22) }}<span>메뉴</span>
+    </button>
   </nav>
   <script>
     // ---- 좋아요 / 댓글창을 새로고침 없이 처리하기 위한 공용 헬퍼 ----
     window.Ollim = window.Ollim || {};
+
+    // ---- CSRF ----
+    // 사이트 전체에 CSRFProtect 가 걸려 있다. 폼이 수십 개라 템플릿마다 hidden input 을 넣는 대신
+    // 여기서 한 번에 붙인다. 제출 직전(capture 단계)에도 한 번 더 보기 때문에 스크립트가
+    // 나중에 만들어낸 폼도 빠지지 않는다.
+    Ollim.csrfToken = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
+
+    Ollim.attachCsrf = function (form) {
+      if (!form || form.querySelector('input[name="csrf_token"]')) return;
+      const el = document.createElement("input");
+      el.type = "hidden";
+      el.name = "csrf_token";
+      el.value = Ollim.csrfToken;
+      form.appendChild(el);
+    };
+
+    // 드라이브처럼 GET 폼에 formmethod="post" 버튼을 달아 쓰는 곳이 있어서
+    // 폼의 method 만 봐서는 POST 제출을 놓친다. 실제로 무엇으로 나가는지를 본다.
+    document.addEventListener("submit", (event) => {
+      const submitter = event.submitter;
+      const method =
+        (submitter && submitter.getAttribute("formmethod")) || event.target.getAttribute("method") || "get";
+      if (method.toLowerCase() === "post") Ollim.attachCsrf(event.target);
+    }, true);
+
+    document.addEventListener("DOMContentLoaded", () => {
+      document.querySelectorAll("form").forEach((form) => {
+        if ((form.getAttribute("method") || "get").toLowerCase() === "post") Ollim.attachCsrf(form);
+      });
+    });
+
+    document.addEventListener("htmx:configRequest", (event) => {
+      event.detail.headers["X-CSRFToken"] = Ollim.csrfToken;
+    });
     // 페이지가 막 로드된 시점: 모바일 브라우저의 "고스트 클릭"(직전 페이지에서 탭한 좌표에
     // 새 페이지가 그려진 뒤 대략 300ms 후 같은 좌표로 재발생하는 click 이벤트)이 하필 그 자리에
     // 있던 댓글 버튼을 눌러, 페이지 로드 직후 댓글창이 저절로 열리는 문제를 막기 위한 가드.
@@ -260,8 +342,44 @@
     };
 
     function csrfHeaders(extra) {
-      return Object.assign({ "X-Requested-With": "fetch" }, extra || {});
+      return Object.assign({ "X-Requested-With": "fetch", "X-CSRFToken": Ollim.csrfToken }, extra || {});
     }
+
+    // ---- 안 읽은 개수(빨간 뱃지) 다시 맞추기 ----
+    //
+    // 알림함에 들어가면 서버는 그 자리에서 전부 읽음 처리한다. 그런데 뒤로가기를 누르면
+    // 브라우저는 이전 화면을 다시 그리지 않고 통째로 되살린다(bfcache). 그래서 화면에는
+    // 읽기 전의 빨간 숫자가 그대로 남아 있고, 새로고침을 해야만 사라졌다.
+    // 화면이 되살아나는 순간 개수만 다시 물어봐서 뱃지를 갈아 끼운다.
+    Ollim.badgesUrl = {{ url_for('social.badges')|tojson }};
+
+    Ollim.paintBadge = function (name, count) {
+      document.querySelectorAll(`[data-badge="${name}"]`).forEach((el) => {
+        el.textContent = count < 100 ? count : "99+";
+        el.hidden = !count;
+      });
+      document.querySelectorAll(`[data-badge-dot="${name}"]`).forEach((el) => {
+        el.hidden = !count;
+      });
+    };
+
+    Ollim.refreshBadges = function () {
+      fetch(Ollim.badgesUrl, { headers: csrfHeaders() })
+        .then((r) => (r.ok ? r.json() : Promise.reject()))
+        .then((data) => {
+          Ollim.paintBadge("notifications", data.notifications);
+          Ollim.paintBadge("messages", data.messages);
+        })
+        .catch(() => {});
+    };
+
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) Ollim.refreshBadges();
+    });
+    // 다른 기기/다른 탭에서 읽었거나, 한참 열어둔 화면으로 돌아온 경우도 같이 맞춘다.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") Ollim.refreshBadges();
+    });
 
     // 좋아요 버튼(탭) : 좋아요/취소 토글. btn 안의 [data-role=count] 텍스트와 아이콘 filled 상태를 갱신한다.
     Ollim.toggleLike = function (btn, postId) {
@@ -286,8 +404,8 @@
       document.querySelectorAll(`[data-post-id="${postId}"] [data-like-btn]`).forEach((btn) => {
         const icon = btn.querySelector(".msr");
         if (icon) icon.classList.toggle("filled", liked);
-        btn.classList.toggle("text-red-500", liked);
-        btn.classList.toggle("text-neutral-400", !liked);
+        // 색은 .post-action.is-liked 가 담당한다 (예전엔 여기서 유틸리티 클래스를 직접 갈아끼웠다).
+        btn.classList.toggle("is-liked", liked);
       });
       document.querySelectorAll(`[data-post-id="${postId}"] [data-like-count]`).forEach((el) => {
         el.textContent = count;
@@ -323,9 +441,19 @@
     };
 
     // 이미지 위 더블탭 감지 (모바일 터치 + 데스크톱 더블클릭 공용)
+    //
+    // 영상/음악 플레이어 위에서는 동작하면 안 된다. 재생·일시정지를 두 번 누르거나 재생바를
+    // 두 번 클릭하는 건 아주 흔한 조작인데, 그게 전부 "좋아요"로 새어 들어가고 있었다.
+    // (게다가 하트 애니메이션이 플레이어를 덮어버린다)
+    const NO_DOUBLETAP = "video, audio, iframe, a, button, [controls]";
+
     Ollim.bindDoubleTap = function (el, postId) {
       let lastTap = 0;
-      el.addEventListener("click", () => {
+      el.addEventListener("click", (event) => {
+        if (event.target.closest(NO_DOUBLETAP)) {
+          lastTap = 0;
+          return;
+        }
         const now = Date.now();
         if (now - lastTap < 350) {
           Ollim.doubleTapLike(el, postId);
@@ -362,12 +490,13 @@
             author.className = "text-sm font-semibold";
             author.textContent = data.comment.author_display;
             const contentSpan = document.createElement("span");
-            contentSpan.className = "text-sm text-neutral-700 ml-1";
+            contentSpan.className = "user-text text-sm text-neutral-700 ml-1";
             contentSpan.textContent = data.comment.content;
             const time = document.createElement("div");
             time.className = "text-[11px] text-neutral-400";
             time.textContent = data.comment.created_at;
 
+            body2.className = "min-w-0 flex-1";
             body2.append(author, contentSpan, time);
             row.append(avatar, body2);
             list.appendChild(row);

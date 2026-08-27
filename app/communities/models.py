@@ -20,6 +20,9 @@ class Community(db.Model):
 
     icon_file_id = db.Column(db.Integer, db.ForeignKey("files.id"), nullable=True)
     banner_file_id = db.Column(db.Integer, db.ForeignKey("files.id"), nullable=True)
+    # 배너 상자의 가로/세로 비율과, 사진에서 보여줄 높이 (프로필 배너와 같은 규칙).
+    banner_ratio = db.Column(db.Float, default=4.0, nullable=False)
+    banner_focus_y = db.Column(db.Integer, default=50, nullable=False)
 
     # "open": 누구나 가입 버튼으로 즉시 가입. "approval": 가입 요청을 보내고 관리자가 승인해야 멤버가 된다.
     join_policy = db.Column(db.String(20), default="open", nullable=False)
@@ -38,11 +41,30 @@ class Community(db.Model):
     icon_file = db.relationship("File", foreign_keys=[icon_file_id])
     banner_file = db.relationship("File", foreign_keys=[banner_file_id])
 
+    # 배너 비율 허용 범위 (ProfileCustomization 과 같은 기준).
+    RATIO_MIN = 1.5
+    RATIO_MAX = 8.0
+
+    @property
+    def banner_style(self) -> str:
+        ratio = min(max(float(self.banner_ratio or 4.0), self.RATIO_MIN), self.RATIO_MAX)
+        return f"aspect-ratio: {ratio:.2f};"
+
+    @property
+    def banner_focus_style(self) -> str:
+        y = min(max(int(self.banner_focus_y if self.banner_focus_y is not None else 50), 0), 100)
+        return f"object-position: 50% {y}%;"
+
     @property
     def member_count(self) -> int:
-        # members 는 lazy="dynamic" 이 아니라 항상 리스트로 로드된다 (list.count 는
-        # 인자가 필요해서 hasattr(..., "count") 체크로는 AppenderQuery 와 구분이 안 됨).
-        return len(self.members)
+        # 커뮤니티 목록/둘러보기는 이 값을 커뮤니티마다 부른다. len(self.members) 로 세면
+        # 모든 유저가 속한 공식 커뮤니티 때문에 화면 한 번에 멤버 테이블 전체가 올라온다.
+        return (
+            db.session.query(db.func.count(CommunityMember.id))
+            .filter(CommunityMember.community_id == self.id)
+            .scalar()
+            or 0
+        )
 
 
 class CommunityRole(db.Model):

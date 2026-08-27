@@ -1,12 +1,13 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
 {% import "_avatar.html" as avatar_macro %}
-{% import "posts/_attachment.html" as attachment %}
-{% import "posts/_repost_preview.html" as repost_preview %}
+{% import "posts/_attachment.html" as attachment with context %}
+{% import "posts/_repost_preview.html" as repost_preview with context %}
+{% import "posts/_embeds.html" as embeds %}
 {% block title %}{{ post.title or '게시물' }} · Ollim{% endblock %}
 
 {% block content %}
-  <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden mb-4" data-post-id="{{ post.id }}">
+  <div class="soft-card overflow-hidden mb-4" data-post-id="{{ post.id }}">
     <div class="flex items-center gap-3 px-4 py-3">
       <a href="{{ url_for('users.profile', username=post.author.username) }}">{{ avatar_macro.render(post.author, 'avatar h-9 w-9 text-sm') }}</a>
       <div class="min-w-0 flex-1">
@@ -29,7 +30,8 @@
            {% if post.attachments|length > 1 %}x-data="carouselDots({{ post.attachments|length }})"{% endif %}>
         <div class="flex overflow-x-auto no-scrollbar carousel-track" {% if post.attachments|length > 1 %}@scroll="onScroll($event)"{% endif %}>
           {% for att in post.attachments %}
-            <div class="carousel-item relative w-full shrink-0 flex items-center justify-center" style="aspect-ratio: 1/1;">
+            <div class="carousel-item relative w-full shrink-0 flex items-center justify-center"
+                 style="{{ 'min-height:12rem;' if att.file.is_audio else 'aspect-ratio: 1/1;' }}">
               {{ attachment.render(att.file, url_for('posts.serve_file', file_id=att.file.id), 'max-h-[70vh] w-full h-full object-contain') }}
               {{ attachment.download_badge(att.file, url_for('posts.serve_file', file_id=att.file.id)) }}
             </div>
@@ -46,19 +48,22 @@
     {% endif %}
 
     <div class="px-4 py-4">
-      {% if post.title %}<h1 class="font-semibold text-neutral-900">{{ post.title }}</h1>{% endif %}
-      {% if post.content %}<div class="{{ 'mt-1' if post.title else '' }} prose-post text-sm text-neutral-600">{{ post.content|markdown }}</div>{% endif %}
+      {% if post.title %}<h1 class="user-text text-lg font-semibold text-neutral-900">{{ post.title }}</h1>{% endif %}
+      {% set body_html = post.content|markdown(hide_embedded=True) %}
+      {% if body_html %}<div class="{{ 'mt-1' if post.title else '' }} prose-post text-sm text-neutral-600">{{ body_html }}</div>{% endif %}
+      {# 본문에 붙여넣은 유튜브/니코동 링크는 사이트를 떠나지 않고 바로 재생한다. #}
+      {{ embeds.render(post.content) }}
       {% if post.repost_of_id %}
         {{ repost_preview.render(post.repost_of) }}
       {% endif %}
 
       <div class="{{ 'mt-3' if (post.title or post.content or post.repost_of_id) else '' }} flex items-center gap-4">
-        <button type="button" data-like-btn onclick="Ollim.toggleLike(this, {{ post.id }})"
-                class="flex items-center {{ 'text-red-500' if liked else 'text-neutral-400' }}">
+        <button type="button" data-like-btn aria-label="좋아요" onclick="Ollim.toggleLike(this, {{ post.id }})"
+                class="post-action {{ 'is-liked' if liked else '' }}">
           {{ icons.icon('favorite', size=24, filled=liked) }}
         </button>
-        <span class="text-neutral-400">{{ icons.icon('chat_bubble', size=22) }}</span>
-        <button type="button" onclick="Ollim.openRepostSheet({{ post.id }})" class="text-neutral-400 hover:text-neutral-700 transition" title="보내기">
+        <span class="post-action">{{ icons.icon('chat_bubble', size=22) }}</span>
+        <button type="button" aria-label="보내기" title="보내기" onclick="Ollim.openRepostSheet({{ post.id }})" class="post-action">
           {{ icons.icon('send', size=22) }}
         </button>
         <span class="text-xs text-neutral-400 ml-auto inline-flex items-center gap-1">{{ icons.icon('visibility', size=15) }} 조회 {{ post.view_count }}</span>
@@ -68,16 +73,16 @@
     </div>
   </div>
 
-  <div class="bg-white border border-neutral-200 rounded-2xl p-4">
+  <div class="soft-card p-4">
     <h2 class="text-sm font-semibold mb-3">댓글 <span data-comment-count>{{ comments|length }}</span>개</h2>
 
     <div class="space-y-3 mb-4" id="detail-comment-list">
       {% for c in comments %}
         <div class="flex gap-2.5">
           {{ avatar_macro.render(c.author, 'avatar h-7 w-7 text-xs') }}
-          <div>
-            <span class="text-sm font-semibold">{{ c.author.display }}</span>
-            <span class="text-sm text-neutral-700 ml-1">{{ c.content }}</span>
+          <div class="min-w-0 flex-1">
+            <span class="user-text text-sm font-semibold">{{ c.author.display }}</span>
+            <span class="user-text text-sm text-neutral-700 ml-1">{{ c.content }}</span>
             <div class="text-[11px] text-neutral-400">{{ c.created_at.strftime('%Y-%m-%d %H:%M') }}</div>
           </div>
         </div>

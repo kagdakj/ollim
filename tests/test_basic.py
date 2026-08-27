@@ -85,4 +85,27 @@ def test_app_can_be_mounted_under_a_url_prefix():
     assert resp.status_code == 302
     assert resp.headers["Location"].endswith("/ollim/auth/login")
 
-    assert client.get("/").status_code == 404
+    # 프리픽스 밖으로 들어온 요청은 앱이 받지 않는다.
+    # 그냥 client.get("/") 로는 이걸 표현할 수 없다. test_client 가 APPLICATION_ROOT 를
+    # SCRIPT_NAME 에 넣어주기 때문에, 그 요청은 WSGI 상으로는 "프록시가 프리픽스를 떼고
+    # 넘긴 /ollim/" 과 완전히 같은 모양이 되어 정상적으로 앱에 도달한다.
+    assert client.get("/", environ_overrides={"SCRIPT_NAME": ""}).status_code == 404
+
+
+def test_prefix_survives_a_proxy_that_sends_both_path_and_header():
+    """프리픽스를 경로에 그대로 두면서 X-Forwarded-Prefix 도 같이 보내는 프록시 설정.
+
+    nginx 에서 흔한 조합인데, 예전에는 이 경우 SCRIPT_NAME 만 보고 경로를 안 떼서
+    모든 요청이 404 가 됐다.
+    """
+
+    class PrefixedTestConfig(TestConfig):
+        URL_PREFIX = "/ollim"
+        APPLICATION_ROOT = URL_PREFIX
+        SESSION_COOKIE_PATH = URL_PREFIX
+
+    client = create_app(PrefixedTestConfig).test_client()
+
+    resp = client.get("/ollim/", headers={"X-Forwarded-Prefix": "/ollim"})
+    assert resp.status_code == 302
+    assert resp.headers["Location"].endswith("/ollim/auth/login")

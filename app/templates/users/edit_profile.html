@@ -72,6 +72,72 @@
         <input type="hidden" name="profile_video_action" value="">
       </div>
 
+      {# 배너: 색 하나만 고르던 것을 사진으로 바꿀 수 있게 한다.
+         사진마다 어울리는 높이가 달라서, 자르지 않고 (1) 상자 비율과 (2) 사진에서 보여줄 높이를
+         여기서 직접 움직여 맞춘다. 아래 미리보기는 저장 전에도 실시간으로 같은 값이 적용된다. #}
+      <div class="pb-4 border-b border-neutral-100"
+           x-data="bannerEditor({
+             src: {{ (url_for('users.banner', username=profile_user.username) if custom.banner_file_id else '')|tojson }},
+             ratio: {{ custom.banner_ratio or 4.0 }},
+             focus: {{ custom.banner_focus_y if custom.banner_focus_y is not none else 50 }},
+             picks: {{ pick_urls|tojson }}
+           })">
+        <div class="flex items-center justify-between gap-3 mb-3">
+          <p class="text-sm font-medium text-neutral-700">배너</p>
+          <button type="button" x-show="src" @click="clear()" class="text-xs text-red-500 hover:underline">사진 제거</button>
+        </div>
+
+        <div class="overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50"
+             :style="`aspect-ratio: ${ratio};`">
+          <template x-if="src">
+            <img :src="src" class="h-full w-full object-cover" :style="`object-position: 50% ${focus}%;`" alt="">
+          </template>
+          <template x-if="!src">
+            <div class="h-full w-full" style="background: {{ custom.banner_color }};"></div>
+          </template>
+        </div>
+
+        <div class="mt-3 space-y-3">
+          <label class="block">
+            <span class="flex items-center justify-between text-xs text-neutral-500">
+              <span>배너 비율 (납작하게 / 크게)</span>
+              <span x-text="ratioLabel()"></span>
+            </span>
+            <input type="range" name="banner_ratio" min="1.5" max="8" step="0.1" x-model="ratio"
+                   class="mt-1 w-full accent-neutral-900">
+          </label>
+
+          <label class="block" x-show="src">
+            <span class="flex items-center justify-between text-xs text-neutral-500">
+              <span>사진에서 보여줄 부분 (위 / 아래)</span>
+              <span x-text="focus + '%'"></span>
+            </span>
+            <input type="range" name="banner_focus_y" min="0" max="100" step="1" x-model="focus"
+                   class="mt-1 w-full accent-neutral-900">
+          </label>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="btn-secondary inline-flex px-3 py-1.5 text-xs cursor-pointer">
+              사진 업로드
+              <input type="file" name="banner_upload" accept="image/*" class="hidden" @change="pickFile($event)">
+            </label>
+            {% if my_images %}
+              <select name="banner_file_id" @change="pickFromDrive($event)"
+                      class="text-xs rounded-lg border border-neutral-200 px-2 py-1.5 max-w-full">
+                <option value="">내 드라이브 사진에서 고르기</option>
+                {% for f in my_images %}
+                  <option value="{{ f.id }}" {{ 'selected' if custom.banner_file_id == f.id else '' }}>{{ f.original_name }}</option>
+                {% endfor %}
+              </select>
+            {% endif %}
+          </div>
+          <p class="text-xs text-neutral-400">사진을 고르지 않으면 아래 "배너 색상"이 그대로 배경이 돼요. 조절한 값은 [저장]을 눌러야 적용됩니다.</p>
+        </div>
+
+        <input type="hidden" name="banner_action" x-model="action">
+        <input type="hidden" name="banner_remove" x-model="removeFlag">
+      </div>
+
       <div>
         <label class="block text-sm font-medium text-neutral-700 mb-1">닉네임</label>
         <input type="text" name="display_name" value="{{ profile_user.display_name or profile_user.username }}"

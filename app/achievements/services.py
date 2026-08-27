@@ -171,19 +171,23 @@ def check_and_award(user):
     for achievement in Achievement.query.all():
         if achievement.id in already:
             continue
+        # condition_value 가 0/NULL(컬럼 기본값) 이면 "무조건 달성"이 되어 전원에게 XP 가 나간다.
+        if not achievement.condition_value:
+            continue
         metric_func = _METRIC_FUNCS.get(achievement.condition_type)
         if not metric_func:
             continue
         current_value = metric_func(user)
-        if current_value >= (achievement.condition_value or 0):
+        if current_value >= achievement.condition_value:
             db.session.add(UserAchievement(user_id=user.id, achievement_id=achievement.id))
             award_points(user, achievement.xp_reward or 0, reason=f"achievement:{achievement.code}")
-            from app.social.services import notify
-
-            notify(user.id, "achievement")
             newly_awarded.append(achievement)
 
     if newly_awarded:
+        # 한 번에 여러 개를 달성해도 알림은 하나만. 반복문 안에서 부르면 알림이 우수수 쌓인다.
+        from app.social.services import notify
+
+        notify(user.id, "achievement")
         db.session.commit()
 
     return newly_awarded

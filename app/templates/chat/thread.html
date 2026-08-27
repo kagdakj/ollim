@@ -4,27 +4,28 @@
 {% block title %}{{ other.display if other else '대화' }} · 메시지 · Ollim{% endblock %}
 
 {% block content %}
-  <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden flex flex-col" style="height: calc(100vh - 160px);">
+  <div class="soft-card chat-window overflow-hidden flex flex-col">
     <div class="px-5 py-3.5 border-b border-neutral-100 flex items-center gap-3">
       <a href="{{ url_for('chat.index') }}" class="text-neutral-400 hover:text-neutral-700">{{ icons.icon('arrow_back', size=20) }}</a>
       {% if other %}
         <a href="{{ url_for('users.profile', username=other.username) }}">{{ avatar_macro.render(other, 'avatar w-9 h-9 text-sm shrink-0') }}</a>
-        <a href="{{ url_for('users.profile', username=other.username) }}" class="font-medium text-neutral-900 hover:underline">{{ other.display }}</a>
+        <a href="{{ url_for('users.profile', username=other.username) }}" class="min-w-0 truncate font-medium text-neutral-900 hover:underline">{{ other.display }}</a>
       {% else %}
         <span class="font-medium text-neutral-900">대화</span>
       {% endif %}
     </div>
 
-    <div id="message-list" class="flex-1 overflow-y-auto px-5 py-4 space-y-2.5 flex flex-col">
+    <div id="message-list" class="flex-1 overflow-y-auto px-5 py-4 space-y-2.5 flex flex-col"
+         data-poll-url="{{ url_for('chat.messages_json', conversation_id=conversation.id) }}">
       {% for m in messages %}
         {% set mine = m.sender_id == current_user.id %}
-        <div class="flex {{ 'justify-end' if mine else 'justify-start' }}">
-          <div class="max-w-[70%] px-3.5 py-2 rounded-2xl text-sm {{ 'bg-neutral-900 text-white' if mine else 'bg-neutral-100 text-neutral-900' }}">
+        <div class="flex {{ 'justify-end' if mine else 'justify-start' }}" data-message-id="{{ m.id }}">
+          <div class="chat-bubble {{ 'chat-bubble-mine' if mine else 'chat-bubble-theirs' }}">
             {{ m.content }}
           </div>
         </div>
       {% else %}
-        <p class="text-center text-neutral-400 text-sm my-auto">메시지를 보내 대화를 시작해보세요.</p>
+        <p id="message-empty" class="text-center text-neutral-400 text-sm my-auto">메시지를 보내 대화를 시작해보세요.</p>
       {% endfor %}
     </div>
 
@@ -39,7 +40,48 @@
   <script>
     (function () {
       var list = document.getElementById('message-list');
-      if (list) list.scrollTop = list.scrollHeight;
+      if (!list) return;
+      list.scrollTop = list.scrollHeight;
+
+      var empty = document.getElementById('message-empty');
+      var lastId = 0;
+      list.querySelectorAll('[data-message-id]').forEach(function (el) {
+        lastId = Math.max(lastId, parseInt(el.getAttribute('data-message-id'), 10) || 0);
+      });
+
+      function append(m) {
+        var row = document.createElement('div');
+        row.className = 'flex ' + (m.mine ? 'justify-end' : 'justify-start');
+        row.setAttribute('data-message-id', m.id);
+        var bubble = document.createElement('div');
+        bubble.className = 'chat-bubble ' + (m.mine ? 'chat-bubble-mine' : 'chat-bubble-theirs');
+        // 서버 문자열은 textContent 로만 넣는다. innerHTML 이면 메시지가 곧 HTML 주입 통로가 된다.
+        bubble.textContent = m.content;
+        row.appendChild(bubble);
+        list.appendChild(row);
+      }
+
+      // 실시간(Phase5) 전까지는 폴링으로 새 메시지를 받는다. 이게 없으면 대화창을 열어둔 채로는
+      // 상대가 뭘 보내도 새로고침 전까지 아무것도 안 보인다.
+      setInterval(function () {
+        if (document.hidden) return;
+        fetch(list.getAttribute('data-poll-url') + '?after=' + lastId, {
+          headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+          .then(function (res) { return res.ok ? res.json() : []; })
+          .then(function (messages) {
+            if (!messages.length) return;
+            // 위로 올려 예전 대화를 보고 있는 중이면 강제로 끌어내리지 않는다.
+            var atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+            if (empty) { empty.remove(); empty = null; }
+            messages.forEach(function (m) {
+              append(m);
+              lastId = Math.max(lastId, m.id);
+            });
+            if (atBottom) list.scrollTop = list.scrollHeight;
+          })
+          .catch(function () {});
+      }, 5000);
     })();
   </script>
 {% endblock %}

@@ -1,4 +1,5 @@
 {% import "_icons.html" as icons %}
+{% import "_media.html" as media with context %}
 
 {# 리포스트된 게시물 안에 작게 끼워 넣는 원본 게시물 미리보기 카드. #}
 {% macro render(original) %}
@@ -8,6 +9,8 @@
       <div class="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-neutral-200 flex items-center justify-center text-neutral-400">
         {% if original.cover and original.cover.is_image %}
           <img src="{{ url_for('posts.serve_file', file_id=original.cover.id) }}" class="h-full w-full object-cover" alt="">
+        {% elif original.cover and original.cover.is_video %}
+          {{ media.post_video_thumb(original.cover, 'h-full w-full object-cover', 16) }}
         {% elif original.cover %}
           {{ icons.icon('description', size=20) }}
         {% else %}

@@ -1,4 +1,5 @@
 {% import "_icons.html" as icons %}
+{% import "_media.html" as media with context %}
 
 {# 게시물 첨부 파일 1개를 미리보기(이미지/영상/오디오/PDF는 재생·렌더링, 그 외는 다운로드 카드)로 그린다.
    media_class: 미디어 태그(img/video/audio/iframe)에 붙일 class.
@@ -7,7 +8,7 @@
   {% if file.is_image %}
     <img src="{{ src_url }}" class="{{ media_class }}" alt="{{ file.original_name }}" draggable="false">
   {% elif file.is_video %}
-    <video src="{{ src_url }}" class="{{ media_class }}" controls></video>
+    {{ media.video_player(file, src_url, media_class) }}
   {% elif file.is_audio %}
     <div class="flex flex-col items-center justify-center gap-3 w-full h-full p-6 {{ 'text-white' if dark else 'text-neutral-700' }}">
       {{ icons.icon('music_note', size=32) }}

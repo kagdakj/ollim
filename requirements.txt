@@ -2,8 +2,12 @@ Flask==3.0.3
 Flask-SQLAlchemy==3.1.1
 Flask-Migrate==4.0.7
 Flask-Login==0.6.3
+Flask-WTF==1.2.1
 python-dotenv==1.0.1
 Pillow==10.4.0
+
+# tests/test_basic.py 가 import 하는데 빠져 있어서 클린 체크아웃에서는 테스트가 아예 안 돌았다.
+pytest==8.3.3
 
 # 다음 단계(Phase 5: 실시간 채팅)에서 추가할 패키지
 # Flask-SocketIO==5.3.6

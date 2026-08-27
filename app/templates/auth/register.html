@@ -17,6 +17,8 @@
     {% include "_flash.html" %}
 
     <form method="post" class="auth-panel mt-4 space-y-4 rounded-2xl p-6">
+      <!-- 이 화면은 base.html 을 상속하지 않아서 토큰을 자동으로 넣어주는 스크립트가 없다. -->
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div>
         <label class="mb-1.5 block text-sm font-medium text-neutral-700">아이디</label>
         <input type="text" name="username" value="{{ username or '' }}" required autofocus

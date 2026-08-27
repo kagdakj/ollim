@@ -1,14 +1,15 @@
 {% import "_icons.html" as icons %}
 {% import "_avatar.html" as avatar_macro %}
-{% import "posts/_attachment.html" as attachment %}
-{% import "posts/_repost_preview.html" as repost_preview %}
+{% import "posts/_attachment.html" as attachment with context %}
+{% import "posts/_repost_preview.html" as repost_preview with context %}
+{% import "posts/_embeds.html" as embeds %}
 {# 필요한 컨텍스트: post, liked_ids(set) #}
-<article class="soft-card overflow-hidden rounded-2xl p-3 sm:p-4" data-post-id="{{ post.id }}">
+<article class="soft-card overflow-hidden p-3 sm:p-4" data-post-id="{{ post.id }}">
   <div class="flex items-center gap-3 px-1 pb-3">
     <a href="{{ url_for('users.profile', username=post.author.username) }}">{{ avatar_macro.render(post.author, 'avatar h-9 w-9 text-sm') }}</a>
     <div class="min-w-0 flex-1">
       <div class="flex items-center gap-1.5 text-sm">
-        <a href="{{ url_for('users.profile', username=post.author.username) }}" class="font-medium text-neutral-900 hover:underline">
+        <a href="{{ url_for('users.profile', username=post.author.username) }}" class="user-text font-medium text-neutral-900 hover:underline">
           {{ post.author.display }}
         </a>
         {% if post.community %}
@@ -32,7 +33,7 @@
          {% if post.attachments|length > 1 %}x-data="carouselDots({{ post.attachments|length }})"{% endif %}>
       <div class="carousel-track flex overflow-x-auto no-scrollbar" {% if post.attachments|length > 1 %}@scroll="onScroll($event)"{% endif %}>
         {% for att in post.attachments %}
-          <div class="carousel-item relative flex aspect-[1.15] w-full shrink-0 items-center justify-center bg-neutral-900">
+          <div class="carousel-item relative flex w-full shrink-0 items-center justify-center {{ 'min-h-[11rem] bg-neutral-800' if att.file.is_audio else 'aspect-[1.15] bg-neutral-900' }}">
             {{ attachment.render(att.file, url_for('posts.serve_file', file_id=att.file.id), 'h-full w-full object-contain') }}
             {% if att.file.is_image or att.file.is_video %}
               {{ attachment.download_badge(att.file, url_for('posts.serve_file', file_id=att.file.id)) }}
@@ -52,24 +53,29 @@
 
   <div class="px-1 pt-4">
     {% if post.title %}
-      <a href="{{ url_for('posts.detail', post_id=post.id) }}" class="block text-base font-semibold text-neutral-900 hover:underline">{{ post.title }}</a>
+      <a href="{{ url_for('posts.detail', post_id=post.id) }}" class="user-text block text-base font-semibold text-neutral-900 hover:underline">{{ post.title }}</a>
     {% endif %}
-    {% if post.content %}
-      <div class="{{ 'mt-2' if post.title else '' }} prose-post text-sm leading-6 text-neutral-600">{{ post.content|markdown }}</div>
+    {# 본문에 붙여넣은 영상 주소는 아래 플레이어로 대체되므로 글에서는 빼고 그린다.
+       주소만 적어둔 글은 그러고 나면 아무것도 안 남는데, 그때 빈 상자가 남지 않도록 먼저 담아본다. #}
+    {% set body_html = post.content|markdown(hide_embedded=True) %}
+    {% if body_html %}
+      <div class="{{ 'mt-2' if post.title else '' }} prose-post text-sm leading-6 text-neutral-600">{{ body_html }}</div>
     {% endif %}
+    {# 본문에 붙여넣은 유튜브/니코동 링크는 사이트를 떠나지 않고 바로 재생한다. #}
+    {{ embeds.render(post.content, compact=True) }}
     {% if post.repost_of_id %}
       {{ repost_preview.render(post.repost_of) }}
     {% endif %}
 
     <div class="{{ 'mt-3' if (post.title or post.content or post.repost_of_id) else '' }} flex items-center gap-4">
-      <button type="button" data-like-btn onclick="Ollim.toggleLike(this, {{ post.id }})"
-              class="flex items-center {{ 'text-red-500' if post.id in liked_ids else 'text-neutral-400' }} hover:text-red-500 transition">
+      <button type="button" data-like-btn aria-label="좋아요" onclick="Ollim.toggleLike(this, {{ post.id }})"
+              class="post-action {{ 'is-liked' if post.id in liked_ids else '' }}">
         {{ icons.icon('favorite', size=24, filled=(post.id in liked_ids)) }}
       </button>
-      <button type="button" onclick="Ollim.openCommentSheet({{ post.id }})" class="text-neutral-400 transition hover:text-neutral-700">
+      <button type="button" aria-label="댓글" onclick="Ollim.openCommentSheet({{ post.id }})" class="post-action">
         {{ icons.icon('chat_bubble', size=24) }}
       </button>
-      <button type="button" onclick="Ollim.openRepostSheet({{ post.id }})" class="text-neutral-400 transition hover:text-neutral-700" title="보내기">
+      <button type="button" aria-label="보내기" title="보내기" onclick="Ollim.openRepostSheet({{ post.id }})" class="post-action">
         {{ icons.icon('send', size=23) }}
       </button>
       <span class="ml-auto inline-flex items-center gap-1 text-xs font-medium text-neutral-400">{{ icons.icon('visibility', size=15) }} {{ post.view_count }}</span>

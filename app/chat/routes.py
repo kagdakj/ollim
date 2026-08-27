@@ -12,12 +12,16 @@ chat_bp = Blueprint("chat", __name__)
 @login_required
 def index():
     conversations = chat_services.user_conversations(current_user.id)
+    # 방마다 메시지를 통째로 읽어오는 대신, 마지막 메시지와 안 읽은 수를 집계 쿼리로 한 번에 가져온다.
+    conversation_ids = [conv.id for conv in conversations]
+    last_messages = chat_services.last_messages(conversation_ids)
+    unread = chat_services.unread_counts(current_user.id, conversation_ids)
     rows = [
         {
             "conversation": conv,
             "other": chat_services.other_member(conv, current_user.id),
-            "last_message": conv.messages[-1] if conv.messages else None,
-            "unread": chat_services.unread_count(conv, current_user.id),
+            "last_message": last_messages.get(conv.id),
+            "unread": unread.get(conv.id, 0),
         }
         for conv in conversations
     ]
@@ -43,7 +47,10 @@ def thread(conversation_id):
     chat_services.mark_read(conversation, current_user.id)
     other = chat_services.other_member(conversation, current_user.id)
     return render_template(
-        "chat/thread.html", conversation=conversation, other=other, messages=conversation.messages
+        "chat/thread.html",
+        conversation=conversation,
+        other=other,
+        messages=chat_services.visible_messages(conversation),
     )
 
 
@@ -60,10 +67,18 @@ def send(conversation_id):
 @chat_bp.route("/<int:conversation_id>/messages.json")
 @login_required
 def messages_json(conversation_id):
-    """단순 폴링용: 실시간(Phase5, Flask-SocketIO) 전까지 클라이언트가 주기적으로 조회."""
+    """단순 폴링용: 실시간(Phase5, Flask-SocketIO) 전까지 클라이언트가 주기적으로 조회.
+
+    after=<마지막 메시지 id> 를 주면 그 뒤에 온 것만 돌려준다.
+    """
     conversation = Conversation.query.get_or_404(conversation_id)
     if not chat_services.is_member(conversation, current_user.id):
         abort(403)
+
+    messages = chat_services.visible_messages(conversation, after_id=request.args.get("after", type=int))
+    # 스레드를 열어둔 채 폴링만 하는 동안에도 읽음 처리를 해야 안 읽음 뱃지가 계속 늘지 않는다.
+    chat_services.mark_read(conversation, current_user.id)
+
     return jsonify(
         [
             {
@@ -73,7 +88,7 @@ def messages_json(conversation_id):
                 "created_at": m.created_at.isoformat(),
                 "mine": m.sender_id == current_user.id,
             }
-            for m in conversation.messages
+            for m in messages
         ]
     )
 

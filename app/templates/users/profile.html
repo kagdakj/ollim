@@ -1,29 +1,40 @@
 {% extends "base.html" %}
 {% import "_icons.html" as icons %}
 {% import "_avatar.html" as avatar_macro %}
+{% import "_media.html" as media with context %}
 {% block title %}{{ profile_user.display }} · Ollim{% endblock %}
 
 {% block content %}
   {% set custom = profile_user.customization %}
-  <div class="bg-white border border-neutral-200 rounded-2xl overflow-hidden mb-5">
-    <div class="h-20 sm:h-28" style="background: {{ custom.banner_color if custom else '#6366f1' }};"></div>
-    <div class="p-6 -mt-2">
-    <div class="flex items-center gap-5">
-      {{ avatar_macro.render(profile_user, 'avatar w-20 h-20 sm:w-24 sm:h-24 text-3xl shrink-0') }}
-      <div class="min-w-0">
+  <div class="soft-card overflow-hidden mb-5">
+    {# 배너: 사진이 있으면 사진, 없으면 예전처럼 단색.
+       높이는 고정 픽셀이 아니라 프로필 주인이 정한 비율로 잡는다 (사진마다 어울리는 높이가 달라서).
+       비율/위치 값은 모델에서 숫자로 clamp 한 뒤 CSS 로 나가므로 임의 문자열이 섞일 수 없다. #}
+    {% if custom and custom.banner_file_id %}
+      <div class="w-full bg-neutral-100" style="{{ custom.banner_style }}">
+        <img src="{{ url_for('users.banner', username=profile_user.username) }}"
+             class="h-full w-full object-cover" style="{{ custom.banner_focus_style }}" alt="">
+      </div>
+    {% else %}
+      <div class="w-full" style="{{ custom.banner_style if custom else 'aspect-ratio: 4.00;' }} background: {{ custom.banner_color if custom else '#6366f1' }};"></div>
+    {% endif %}
+    <div class="px-6 pb-6">
+    <div class="flex flex-wrap items-end gap-x-5 gap-y-3 -mt-10 sm:-mt-12">
+      {{ avatar_macro.render(profile_user, 'avatar avatar-ring w-20 h-20 sm:w-24 sm:h-24 text-3xl shrink-0') }}
+      <div class="min-w-0 flex-1 basis-48 pb-1">
         <div class="flex items-center gap-2 flex-wrap">
-          <h1 class="text-lg font-semibold text-neutral-900">{{ profile_user.display }}</h1>
+          <h1 class="user-text text-lg font-semibold text-neutral-900">{{ profile_user.display }}</h1>
           <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-600">Lv.{{ profile_user.level }}</span>
         </div>
-        <p class="text-sm text-neutral-400">@{{ profile_user.username }} · {{ profile_user.points }} points</p>
+        <p class="user-text text-sm text-neutral-400">@{{ profile_user.username }} · {{ profile_user.points }} points</p>
         {% if profile_user.bio %}
-          <p class="text-sm text-neutral-600 mt-2 whitespace-pre-line">{{ profile_user.bio }}</p>
+          <p class="user-text text-sm text-neutral-600 mt-2 whitespace-pre-line">{{ profile_user.bio }}</p>
         {% endif %}
       </div>
     </div>
 
     <div class="flex flex-wrap items-center gap-x-4 gap-y-3 mt-5 pt-4 border-t border-neutral-100 text-sm">
-      <div><span class="font-semibold">{{ posts|length }}</span> <span class="text-neutral-400">게시물</span></div>
+      <div><span class="font-semibold">{{ post_count }}</span> <span class="text-neutral-400">게시물</span></div>
       <a href="{{ url_for('social.following_of', username=profile_user.username) }}" class="hover:underline">
         <span class="font-semibold">{{ following_count }}</span> <span class="text-neutral-400">팔로잉</span>
       </a>
@@ -65,12 +76,12 @@
   {% else %}
     <div class="grid grid-cols-3 gap-1.5 sm:gap-2">
       {% for post in posts %}
-        <a href="{{ url_for('posts.detail', post_id=post.id) }}" class="relative aspect-square bg-neutral-100 rounded-md overflow-hidden group">
+        <a href="{{ url_for('posts.detail', post_id=post.id) }}" class="grid-tile relative aspect-square block group">
           {% set cover = post.cover %}
           {% if cover and cover.is_image %}
             <img src="{{ url_for('posts.serve_file', file_id=cover.id) }}" class="w-full h-full object-cover" alt="">
           {% elif cover and cover.is_video %}
-            <video src="{{ url_for('posts.serve_file', file_id=cover.id) }}" class="w-full h-full object-cover"></video>
+            {{ media.post_video_thumb(cover, 'w-full h-full object-cover', 20) }}
           {% else %}
             <div class="w-full h-full flex items-center justify-center text-neutral-300">{{ icons.icon('description', size=24) }}</div>
           {% endif %}
